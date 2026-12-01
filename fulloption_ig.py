@@ -171,7 +171,20 @@ def classify_category(default_cat: str, title: str) -> str:
 BLOCK_KEYWORDS = [
     "کمبود گاز", "وزیر کشور", "دادگاه", "پرونده‌ها", "تصفیه آب", "فرونشست",
     "وردپرس", "طراحی سایت", "وایس سیتی", "gta", "لیست قیمت لپ‌تاپ", "فروش فوری",
-    "بانک مرکزی استرالیا", "تشکیل کارگروه",
+    "بانک مرکزی استرالیا", "تشکیل کارگروه", "نشست تخصصی", "همایش", "دانشگاه",
+    "دانشکده", "پژوهشکده", "ارتباطات سلامت", "بیمارستان", "وزارت", "مجلس",
+    "استانداری", "شهرداری", "انتصاب", "بورس", "مالیات", "کنکور", "آزمون",
+]
+
+RELEVANT_KEYWORDS = [
+    "خودرو", "ماشین", "پژو", "تارا", "دنا", "سمند", "ایران‌خودرو", "سایپا",
+    "تویوتا", "بنز", "مرسدس", "بی‌ام‌و", "هیوندای", "کیا", "لامبورگینی",
+    "پورشه", "فراری", "فولکس", "نیسان", "تسلا", "شاسی‌بلند", "الکتریکی",
+    "آیفون", "سامسونگ", "گلکسی", "شیائومی", "پیکسل", "گوشی", "موبایل",
+    "اندروید", "ios", "اپل", "هواوی", "آنر", "لپ‌تاپ", "تبلت", "گجت",
+    "ساعت هوشمند", "هدفون", "پهپاد", "پردازنده", "انویدیا", "اینتل", "amd",
+    "هوش مصنوعی", "چت‌جی‌پی‌تی", "chatgpt", "openai", "جمنای", "gemini",
+    "کلود", "claude", "مدل زبانی", "ایجنت", "ربات", "استارلینک", "dji",
 ]
 
 BOOST_KEYWORDS = [
@@ -181,14 +194,55 @@ BOOST_KEYWORDS = [
 ]
 
 
-def is_strong_story(title: str) -> bool:
+def is_strong_story(title: str, source_name: str = "", summary: str = "") -> bool:
     t = title.lower()
-    return not any(b in t for b in BLOCK_KEYWORDS)
+    full_t = f"{title} {summary}".lower()
+    if any(b in full_t for b in BLOCK_KEYWORDS):
+        return False
+    # General news feeds (like ISNA) must explicitly match our auto/mobile/AI niche
+    if source_name == "ایسنا":
+        return any(k in t for k in RELEVANT_KEYWORDS)
+    return True
 
 
 def story_score(title: str) -> int:
     t = title.lower()
     return sum(2 for k in BOOST_KEYWORDS if k in t)
+
+
+def clean_summary_text(title: str, raw_desc: str, encoded_desc: str, max_chars: int = 195) -> str:
+    """Extract, deduplicate, and cleanly truncate summary text at word/sentence boundaries."""
+    clean_d = clean_html(raw_desc)
+    clean_e = clean_html(encoded_desc)
+    summary = clean_d if len(clean_d) >= 60 else (clean_e or clean_d)
+    summary = re.sub(r"ادامه مطلب.*", "", summary).strip()
+    summary = re.sub(r"The post .*? appeared first on .*", "", summary, flags=re.IGNORECASE).strip()
+    summary = re.sub(r"^به گزارش\s+[^،:]+[،:]\s*", "", summary).strip()
+
+    # Deduplicate repeated sentences and drop leading sentence if identical to title
+    norm_title = re.sub(r"\W+", "", title)
+    parts = [p.strip() for p in re.split(r"(?<=[.!؟])\s+", summary) if p.strip()]
+    unique_parts = []
+    seen_norms = set()
+    for p in parts:
+        np = re.sub(r"\W+", "", p)
+        if not np or np == norm_title or np in seen_norms:
+            continue
+        seen_norms.add(np)
+        unique_parts.append(p)
+    cleaned = " ".join(unique_parts) if unique_parts else summary
+
+    if len(cleaned) <= max_chars:
+        return cleaned
+    cut = cleaned[:max_chars]
+    # Prefer ending at the last complete sentence if it retains enough context
+    last_stop = max(cut.rfind("."), cut.rfind("؟"), cut.rfind("!"))
+    if last_stop >= max_chars // 2:
+        return cut[: last_stop + 1].strip()
+    # Otherwise cut at the last full word boundary
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0].rstrip("،,;:- ")
+    return f"{cut}..."
 
 
 def fetch_og_image(article_url: str) -> str:
@@ -241,7 +295,7 @@ def fetch_image(url: str):
     return None
 
 
-def fetch_tech_auto_news(limit: int = 12, seen_keys: set | None = None):
+def fetch_tech_auto_news(limit: int = 12, seen_keys: list | set | None = None):
     stories = []
     seen_titles = set(seen_keys) if seen_keys else set()
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
@@ -261,14 +315,8 @@ def fetch_tech_auto_news(limit: int = 12, seen_keys: set | None = None):
                     if child.tag.lower().endswith("encoded") and child.text:
                         encoded_desc = child.text
                         break
-                # Avoid concatenating description + content:encoded (causes repeated opening sentence)
-                clean_d = clean_html(raw_desc)
-                clean_e = clean_html(encoded_desc)
-                summary = clean_d if len(clean_d) >= 60 else (clean_e or clean_d)
-                # Strip common boilerplate
-                summary = re.sub(r"ادامه مطلب.*", "", summary).strip()
-                summary = re.sub(r"The post .*? appeared first on .*", "", summary, flags=re.IGNORECASE).strip()
-                if not title or len(title) < 12 or not is_strong_story(title):
+                summary = clean_summary_text(title, raw_desc, encoded_desc)
+                if not title or len(title) < 12 or not is_strong_story(title, source_name, summary):
                     continue
                 norm = re.sub(r"\W+", "", title)
                 if norm in seen_titles:
@@ -285,7 +333,7 @@ def fetch_tech_auto_news(limit: int = 12, seen_keys: set | None = None):
                     "category": cat,
                     "source": source_name,
                     "title": title,
-                    "summary": summary[:220] + ("..." if len(summary) > 220 else ""),
+                    "summary": summary,
                     "link": link,
                     "img_url": img_url,
                     "hero_img": hero_check,
@@ -722,11 +770,14 @@ def build_ig_caption(story: dict) -> str:
         return ai_caption
 
     cat = story["category"]
-    extra_tags = {
-        "خودرو": "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو #ماشین_باز",
-        "موبایل": "#موبایل #گوشی #آیفون #سامسونگ #شیائومی",
-        "هوش مصنوعی": "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری",
-    }.get(cat, "#تکنولوژی #فناوری #گجت #دیجیتال")
+    if "خودرو" in cat:
+        extra_tags = "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو #ماشین_باز"
+    elif "موبایل" in cat or "گجت" in cat:
+        extra_tags = "#موبایل #گوشی #آیفون #سامسونگ #شیائومی"
+    elif "هوش" in cat:
+        extra_tags = "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری"
+    else:
+        extra_tags = "#تکنولوژی #فناوری #گجت #دیجیتال"
 
     return (
         f"⚡ {story['title']}\n\n"
@@ -749,20 +800,21 @@ def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str 
     return r.json()
 
 
-def load_seen_stories() -> set:
+def load_seen_stories() -> list:
     if os.path.exists(SEEN_FILE):
         try:
             with open(SEEN_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                return set(data if isinstance(data, list) else [])
+                if isinstance(data, list):
+                    return list(dict.fromkeys(str(x) for x in data if x))
         except Exception:
             pass
-    return set()
+    return []
 
 
-def save_seen_stories(seen: set):
+def save_seen_stories(seen: list):
     try:
-        items = list(seen)[-300:]
+        items = list(dict.fromkeys(seen))[-300:]
         with open(SEEN_FILE, "w", encoding="utf-8") as f:
             json.dump(items, f, ensure_ascii=False, indent=2)
     except Exception:
@@ -845,7 +897,9 @@ def main():
             r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
             print(f"Sent post={r1.get('ok')} story={r2.get('ok')}")
             if r1.get("ok"):
-                seen_keys.add(re.sub(r"\W+", "", story["title"]))
+                norm_key = re.sub(r"\W+", "", story["title"])
+                if norm_key and norm_key not in seen_keys:
+                    seen_keys.append(norm_key)
 
     if not args.dry_run:
         save_seen_stories(seen_keys)
