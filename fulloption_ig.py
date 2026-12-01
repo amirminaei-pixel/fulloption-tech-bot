@@ -241,9 +241,9 @@ def fetch_image(url: str):
     return None
 
 
-def fetch_tech_auto_news(limit: int = 12):
+def fetch_tech_auto_news(limit: int = 12, seen_keys: set | None = None):
     stories = []
-    seen_titles = set()
+    seen_titles = set(seen_keys) if seen_keys else set()
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
     for default_cat, source_name, url in TECH_AUTO_FEEDS:
         try:
@@ -288,6 +288,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     "summary": summary[:220] + ("..." if len(summary) > 220 else ""),
                     "link": link,
                     "img_url": img_url,
+                    "hero_img": hero_check,
                     "score": story_score(title),
                 })
         except Exception as exc:
@@ -441,7 +442,7 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
 
     # Hero image area (or sleek card)
     hero_box = (margin, 132, W - margin, 650)
-    hero_img = fetch_image(story.get("img_url", ""))
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
     if hero_img is not None:
         paste_hero_cover(img, hero_img, hero_box, radius=28)
         draw.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
@@ -530,7 +531,7 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
 
     # Hero image
     hero_box = (margin, 395, W - margin, 960)
-    hero_img = fetch_image(story.get("img_url", ""))
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
     if hero_img is not None:
         paste_hero_cover(img, hero_img, hero_box, radius=32)
         draw.rounded_rectangle(hero_box, radius=32, outline=BORDER_SUBTLE, width=2)
@@ -639,13 +640,12 @@ def main():
             print("Logo sent:", res.get("ok"))
 
     seen_keys = load_seen_stories()
-    stories = fetch_tech_auto_news(limit=max(args.count * 3, 10))
-    if not args.dry_run:
-        fresh = [s for s in stories if re.sub(r"\W+", "", s["title"]) not in seen_keys]
-        if fresh:
-            stories = fresh
+    stories = fetch_tech_auto_news(
+        limit=max(args.count * 3, 10),
+        seen_keys=None if args.dry_run else seen_keys,
+    )
     if not stories:
-        print("No stories found.")
+        print("No fresh stories found.")
         return
 
     for idx, story in enumerate(stories[: args.count], start=1):
