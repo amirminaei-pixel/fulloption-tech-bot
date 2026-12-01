@@ -570,7 +570,157 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
     return out_path
 
 
+def build_ig_reel_cover(
+    title: str,
+    subtitle: str = "",
+    category: str = "هوش مصنوعی",
+    out_path: str = "fulloption_reel_cover.jpg",
+    hero_img=None,
+):
+    """Build 1080x1920 (9:16) Reel cover with central 1:1 profile-grid safe zone."""
+    W, H = 1080, 1920
+    accent = category_color(category)
+    img = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img, step=54, color=(18, 26, 44))
+    img = add_glow_circle(img, (240, 560), 340, accent, alpha=65)
+    img = add_glow_circle(img, (860, 1340), 360, ACCENT_CYAN, alpha=55)
+    img = add_glow_circle(img, (540, 960), 260, accent, alpha=35)
+
+    draw = ImageDraw.Draw(img)
+    margin = 76
+
+    # Center 1:1 grid safe zone is y=420..1500; keep all key UI inside y=460..1460
+    card_x1, card_y1, card_x2, card_y2 = margin, 455, W - margin, 1465
+    draw.rounded_rectangle(
+        [card_x1, card_y1, card_x2, card_y2],
+        radius=38,
+        fill=(15, 22, 38),
+        outline=accent,
+        width=3,
+    )
+
+    # Top bar inside safe card: mini-logo + handle on left, category pill on right
+    inner_m = 48
+    bar_y = card_y1 + 42
+    has_logo = paste_mini_logo(img, (card_x1 + inner_m, bar_y), size=60)
+    font_handle = load_font("Vazirmatn-Bold.ttf", 28)
+    handle_x = card_x1 + inner_m + (76 if has_logo else 0)
+    draw.text((handle_x, bar_y + 12), "@FULLOPTION.TECH", font=font_handle, fill=ACCENT_CYAN)
+
+    font_cat = load_font("Vazirmatn-Bold.ttf", 28)
+    cat_txt = fa(f"ریلز  •  {category}")
+    cb = draw.textbbox((0, 0), cat_txt, font=font_cat)
+    pw = (cb[2] - cb[0]) + 56
+    ph = 56
+    px = card_x2 - inner_m - pw
+    draw.rounded_rectangle([px, bar_y + 2, px + pw, bar_y + 2 + ph], radius=28, fill=(28, 22, 52), outline=accent, width=2)
+    draw.text((px + 28, bar_y + 10), cat_txt, font=font_cat, fill=accent)
+
+    # Visual centerpiece inside safe card (optional hero image or glowing FO badge)
+    visual_box = (card_x1 + inner_m, bar_y + 92, card_x2 - inner_m, bar_y + 390)
+    if hero_img is not None:
+        paste_hero_cover(img, hero_img, visual_box, radius=28)
+        draw.rounded_rectangle(visual_box, radius=28, outline=BORDER_SUBTLE, width=2)
+    else:
+        draw.rounded_rectangle(visual_box, radius=28, fill=(11, 15, 27), outline=BORDER_SUBTLE, width=2)
+        fo_path = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+        if os.path.exists(fo_path):
+            fo_size = 210
+            fo_img = Image.open(fo_path).convert("RGBA").resize((fo_size, fo_size), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (fo_size, fo_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, fo_size, fo_size), fill=255)
+            vx = (visual_box[0] + visual_box[2] - fo_size) // 2
+            vy = (visual_box[1] + visual_box[3] - fo_size) // 2
+            img.paste(fo_img.convert("RGB"), (vx, vy), mask)
+            draw.ellipse([vx - 4, vy - 4, vx + fo_size + 4, vy + fo_size + 4], outline=accent, width=3)
+
+    # Neon accent divider
+    div_y = visual_box[3] + 34
+    draw.rounded_rectangle([W // 2 - 90, div_y, W // 2 + 90, div_y + 8], radius=4, fill=accent)
+
+    # Bold centered Persian headline
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 52)
+    title_lines = wrap_fa_lines(title, font_title, (card_x2 - card_x1) - 2 * inner_m, draw, max_lines=3)
+    y = div_y + 36
+    for line in title_lines:
+        shaped = fa(line)
+        lb = draw.textbbox((0, 0), shaped, font=font_title)
+        lw = lb[2] - lb[0]
+        draw.text(((W - lw) // 2, y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 84
+
+    # Optional subtitle
+    if subtitle:
+        font_sub = load_font("Vazirmatn-Medium.ttf", 30)
+        sub_lines = wrap_fa_lines(subtitle, font_sub, (card_x2 - card_x1) - 2 * inner_m, draw, max_lines=2)
+        y += 14
+        for line in sub_lines:
+            shaped = fa(line)
+            sb = draw.textbbox((0, 0), shaped, font=font_sub)
+            sw = sb[2] - sb[0]
+            draw.text(((W - sw) // 2, y), shaped, font=font_sub, fill=TEXT_MUTED)
+            y += 48
+
+    # Stylized audio equalizer wave + CTA pill at bottom of safe card
+    eq_y = card_y2 - 115
+    bar_heights = [16, 32, 48, 28, 56, 38, 20, 44, 60, 34, 22, 46, 26, 18]
+    total_w = len(bar_heights) * 18
+    start_x = (W - total_w) // 2
+    for i, bh in enumerate(bar_heights):
+        bx = start_x + i * 18
+        color = accent if i % 2 == 0 else ACCENT_CYAN
+        draw.rounded_rectangle([bx, eq_y - bh // 2, bx + 8, eq_y + bh // 2], radius=4, fill=color)
+
+    font_foot = load_font("Vazirmatn-Bold.ttf", 26)
+    foot_txt = fa("فول‌آپشن  •  نبض تکنولوژی و هوش مصنوعی")
+    fb = draw.textbbox((0, 0), foot_txt, font=font_foot)
+    draw.text(((W - (fb[2] - fb[0])) // 2, card_y2 - 64), foot_txt, font=font_foot, fill=ACCENT_GOLD)
+
+    img.save(out_path, quality=95)
+    return out_path
+
+
+def generate_ai_caption(story: dict) -> str | None:
+    """Generate an engaging Persian Instagram caption using Gemini 4 Hydrogen."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            f"دسته‌بندی: {story['category']}\n"
+            f"تیتر خبر: {story['title']}\n"
+            f"خلاصه: {story['summary']}\n"
+            f"منبع: {story['source']}\n\n"
+            "یک کپشن کوتاه، جذاب و حرفه‌ای برای پست اینستاگرام @fulloption.tech بنویس:\n"
+            "1. با یک قلاب (Hook) و ایموجی مرتبط شروع شود.\n"
+            "2. خلاصه خبر را روان و خواندنی در ۲ تا ۳ خط توضیح دهد.\n"
+            "3. یک سوال کوتاه برای افزایش کامنت بپرسد.\n"
+            "4. در انتها منبع، آیدی @fulloption.tech و ۵ تا ۷ هشتگ فارسی مرتبط اضافه کند.\n"
+            "حداکثر ۹۰۰ کاراکتر باشد."
+        )
+        interaction = client.interactions.create(
+            model="gemini-4-hydrogen",
+            system_instruction=(
+                "تو ادمین حرفه‌ای پیج اینستاگرام تکنولوژی و خودرو @fulloption.tech هستی. "
+                "به زبان فارسی روان، جذاب و امروزی می‌نویسی."
+            ),
+            input=prompt,
+        )
+        text = (interaction.output_text or "").strip()
+        return text or None
+    except Exception as exc:
+        print(f"Gemini caption generation failed, using fallback template: {exc}")
+        return None
+
+
 def build_ig_caption(story: dict) -> str:
+    ai_caption = generate_ai_caption(story)
+    if ai_caption:
+        return ai_caption
+
     cat = story["category"]
     extra_tags = {
         "خودرو": "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو #ماشین_باز",
@@ -624,6 +774,20 @@ def main():
     parser.add_argument("--token", default=os.getenv("BOT_TOKEN", ""), help="Telegram Bot Token")
     parser.add_argument("--chat-id", default=os.getenv("FULLOPTION_CHAT_ID", ""), help="Target Telegram Chat ID")
     parser.add_argument("--with-logo", action="store_true", help="Also generate & send profile logo")
+    parser.add_argument("--reel-cover", action="store_true", help="Generate branded 9:16 Reel cover image")
+    parser.add_argument("--reel-only", action="store_true", help="Skip fetching news and only run reel cover / logo tasks")
+    parser.add_argument(
+        "--reel-title",
+        default="۳ قابلیت هوش مصنوعی که همین امروز کارتو جلو می‌ندازه!",
+        help="Headline text on the Reel cover",
+    )
+    parser.add_argument(
+        "--reel-subtitle",
+        default="ترفندهای سریع موبایل و خودرو  •  با ریتم الکترونیک",
+        help="Subtitle text on the Reel cover",
+    )
+    parser.add_argument("--reel-category", default="هوش مصنوعی", help="Category badge on the Reel cover")
+    parser.add_argument("--reel-out", default="fulloption_reel_cover.jpg", help="Output filename for the Reel cover")
     parser.add_argument("--count", type=int, default=1, help="Number of stories to generate")
     parser.add_argument("--dry-run", action="store_true", help="Generate images locally without sending")
     args = parser.parse_args()
@@ -638,6 +802,27 @@ def main():
         if not args.dry_run and args.token and args.chat_id:
             res = send_telegram_photo(args.token, args.chat_id, logo_out, "🎨 لوگوی پیشنهادی پروفایل فول‌آپشن (@fulloption.tech) — سایز 1080×1080")
             print("Logo sent:", res.get("ok"))
+
+    if args.reel_cover:
+        reel_out = args.reel_out if os.path.isabs(args.reel_out) else os.path.join(BASE_DIR, args.reel_out)
+        build_ig_reel_cover(
+            title=args.reel_title,
+            subtitle=args.reel_subtitle,
+            category=args.reel_category,
+            out_path=reel_out,
+        )
+        print(f"Generated reel cover: {reel_out}")
+        if not args.dry_run and args.token and args.chat_id:
+            res = send_telegram_photo(
+                args.token,
+                args.chat_id,
+                reel_out,
+                f"🎬 کاور ریلز ({args.reel_category})\n⚡ {args.reel_title}",
+            )
+            print("Reel cover sent:", res.get("ok"))
+
+    if args.reel_only:
+        return
 
     seen_keys = load_seen_stories()
     stories = fetch_tech_auto_news(

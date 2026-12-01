@@ -11,6 +11,20 @@ on:
         description: 'Number of stories (posts + stories) to generate'
         required: false
         default: '2'
+      send_reel_cover:
+        description: 'Generate & send branded Reel cover to Telegram'
+        type: boolean
+        required: false
+        default: false
+      reel_only:
+        description: 'Only send Reel cover (skip daily news posts)'
+        type: boolean
+        required: false
+        default: false
+      reel_title:
+        description: 'Optional custom headline for the Reel cover'
+        required: false
+        default: '۳ قابلیت هوش مصنوعی که همین امروز کارتو جلو می‌ندازه!'
 
 permissions:
   contents: write
@@ -36,9 +50,24 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           FULLOPTION_CHAT_ID: ${{ secrets.FULLOPTION_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INPUT_COUNT: ${{ github.event.inputs.count }}
+          INPUT_SEND_REEL: ${{ github.event.inputs.send_reel_cover }}
+          INPUT_REEL_ONLY: ${{ github.event.inputs.reel_only }}
+          INPUT_REEL_TITLE: ${{ github.event.inputs.reel_title }}
         run: |
-          COUNT="${{ github.event.inputs.count || '2' }}"
-          python fulloption_ig.py --count "$COUNT"
+          COUNT="${INPUT_COUNT:-2}"
+          ARGS=(--count "$COUNT")
+          if [ "$INPUT_SEND_REEL" = "true" ]; then
+            ARGS+=(--reel-cover)
+            if [ -n "$INPUT_REEL_TITLE" ]; then
+              ARGS+=(--reel-title "$INPUT_REEL_TITLE")
+            fi
+          fi
+          if [ "$INPUT_REEL_ONLY" = "true" ]; then
+            ARGS+=(--reel-only)
+          fi
+          python fulloption_ig.py "${ARGS[@]}"
 
       - name: Commit seen stories state
         run: |
