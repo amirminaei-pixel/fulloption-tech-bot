@@ -1,0 +1,670 @@
+import argparse
+import datetime
+import html
+import io
+import json
+import os
+import re
+import xml.etree.ElementTree as ET
+
+import arabic_reshaper
+import jdatetime
+import requests
+from bidi.algorithm import get_display
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, features
+
+HAS_RAQM = features.check("raqm")
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FONTS_DIR = os.path.join(BASE_DIR, "fonts")
+SEEN_FILE = os.path.join(BASE_DIR, "fulloption_seen.json")
+
+TEHRAN_TZ = datetime.timezone(datetime.timedelta(hours=3, minutes=30))
+
+WEEKDAYS_FA = {
+    0: "دوشنبه",
+    1: "سه‌شنبه",
+    2: "چهارشنبه",
+    3: "پنج‌شنبه",
+    4: "جمعه",
+    5: "شنبه",
+    6: "یکشنبه",
+}
+
+MONTHS_FA = {
+    1: "فروردین",
+    2: "اردیبهشت",
+    3: "خرداد",
+    4: "تیر",
+    5: "مرداد",
+    6: "شهریور",
+    7: "مهر",
+    8: "آبان",
+    9: "آذر",
+    10: "دی",
+    11: "بهمن",
+    12: "اسفند",
+}
+
+# Palette: Obsidian + Electric Gold + Cyan Tech Accent
+BG_DARK = (11, 15, 25)
+BG_CARD = (18, 25, 40)
+ACCENT_GOLD = (245, 178, 36)
+ACCENT_CYAN = (34, 211, 238)
+ACCENT_AUTO = (249, 115, 22)
+ACCENT_AI = (168, 85, 247)
+TEXT_WHITE = (248, 250, 252)
+TEXT_MUTED = (165, 177, 198)
+BORDER_SUBTLE = (42, 54, 80)
+
+TECH_AUTO_FEEDS = [
+    ("خودرو", "پدال", "https://www.pedal.ir/feed/"),
+    ("هوش مصنوعی", "دیجیاتو", "https://digiato.com/topic/tech/artificial-intelligence/feed"),
+    ("تکنولوژی و موبایل", "زومیت", "https://www.zoomit.ir/feed/"),
+    ("تکنولوژی و موبایل", "دیجیاتو", "https://digiato.com/feed"),
+    ("گجت و موبایل", "گجت‌نیوز", "https://gadgetnews.net/feed/"),
+    ("فناوری", "ایسنا", "https://www.isna.ir/rss?tp=5"),
+]
+
+
+def fa(text: str) -> str:
+    if not text:
+        return ""
+    if HAS_RAQM:
+        return text
+    return get_display(arabic_reshaper.reshape(text))
+
+
+def to_fa_nums(val) -> str:
+    return str(val).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+
+def get_tehran_now():
+    utc_now = datetime.datetime.now(datetime.timezone.utc)
+    tehran_dt = utc_now.astimezone(TEHRAN_TZ)
+    j_now = jdatetime.datetime.fromgregorian(datetime=tehran_dt.replace(tzinfo=None))
+    date_str = f"{WEEKDAYS_FA[tehran_dt.weekday()]} {to_fa_nums(j_now.day)} {MONTHS_FA[j_now.month]} {to_fa_nums(j_now.year)}"
+    time_str = to_fa_nums(tehran_dt.strftime("%H:%M"))
+    return tehran_dt, date_str, time_str
+
+
+def load_font(name: str, size: int) -> ImageFont.FreeTypeFont:
+    path = os.path.join(FONTS_DIR, name)
+    if os.path.exists(path):
+        return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+
+def clean_html(raw: str) -> str:
+    if not raw:
+        return ""
+    text = html.unescape(raw)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def wrap_fa_lines(text: str, font: ImageFont.FreeTypeFont, max_width: int, draw: ImageDraw.ImageDraw, max_lines: int = 4):
+    words = text.split()
+    lines = []
+    current = ""
+    for w in words:
+        candidate = f"{current} {w}".strip()
+        bbox = draw.textbbox((0, 0), fa(candidate), font=font)
+        if bbox[2] - bbox[0] <= max_width:
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = w
+            if len(lines) >= max_lines:
+                break
+    if current and len(lines) < max_lines:
+        lines.append(current)
+    return lines
+
+
+def draw_tech_grid(canvas: Image.Image, step: int = 60, color=(24, 32, 52)):
+    draw = ImageDraw.Draw(canvas)
+    w, h = canvas.size
+    for x in range(0, w, step):
+        draw.line([(x, 0), (x, h)], fill=color, width=1)
+    for y in range(0, h, step):
+        draw.line([(0, y), (w, y)], fill=color, width=1)
+
+
+def add_glow_circle(canvas: Image.Image, center: tuple, radius: int, color: tuple, alpha: int = 45):
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    cx, cy = center
+    od.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=(*color, alpha))
+    overlay = overlay.filter(ImageFilter.GaussianBlur(radius=radius // 2))
+    base = canvas.convert("RGBA")
+    combined = Image.alpha_composite(base, overlay)
+    return combined.convert("RGB")
+
+
+def category_color(cat: str):
+    if "خودرو" in cat:
+        return ACCENT_AUTO
+    if "هوش" in cat:
+        return ACCENT_AI
+    if "موبایل" in cat or "گجت" in cat:
+        return ACCENT_CYAN
+    return ACCENT_GOLD
+
+
+def classify_category(default_cat: str, title: str) -> str:
+    t = title.lower()
+    auto_kw = ["خودرو", "ماشین", "پژو", "تارا", "دنا", "ایران‌خودرو", "سایپا", "تویوتا", "بنز", "مرسدس", "بی‌ام‌و", "هیوندای", "کیا", "لامبورگینی", "پورشه", "فراری", "فولکس", "شاسی‌بلند", "الکتریکی", "تسلا"]
+    ai_kw = ["هوش مصنوعی", "چت‌جی‌پی‌تی", "chatgpt", "openai", "جمنای", "gemini", "کلود", "claude", "مدل زبانی", "ایجنت", "ربات", "ai"]
+    mobile_kw = ["آیفون", "سامسونگ", "گلکسی", "پیکسل", "گوشی", "موبایل", "اندروید", "ios", "اپل", "هواوی", "آنر", "پهپاد", "لپ‌تاپ", "انویدیا"]
+    if any(k in t for k in auto_kw):
+        return "خودرو"
+    if any(k in t for k in ai_kw):
+        return "هوش مصنوعی"
+    if any(k in t for k in mobile_kw):
+        return "موبایل"
+    return default_cat
+
+
+BLOCK_KEYWORDS = [
+    "کمبود گاز", "وزیر کشور", "دادگاه", "پرونده‌ها", "تصفیه آب", "فرونشست",
+    "وردپرس", "طراحی سایت", "وایس سیتی", "gta", "لیست قیمت لپ‌تاپ", "فروش فوری",
+    "بانک مرکزی استرالیا", "تشکیل کارگروه",
+]
+
+BOOST_KEYWORDS = [
+    "مرسدس", "لامبورگینی", "تویوتا", "تسلا", "پورشه", "فولکس",
+    "گلکسی", "آیفون", "اپل", "سامسونگ", "انویدیا", "آمازون", "پهپاد",
+    "هوش مصنوعی", "ربات", "chatgpt", "gemini", "s27", "dji",
+]
+
+
+def is_strong_story(title: str) -> bool:
+    t = title.lower()
+    return not any(b in t for b in BLOCK_KEYWORDS)
+
+
+def story_score(title: str) -> int:
+    t = title.lower()
+    return sum(2 for k in BOOST_KEYWORDS if k in t)
+
+
+def fetch_og_image(article_url: str) -> str:
+    if not article_url:
+        return ""
+    try:
+        r = requests.get(article_url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code == 200:
+            m = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\'](https?://[^"\']+)["\']', r.text, re.IGNORECASE)
+            if not m:
+                m = re.search(r'<meta[^>]+content=["\'](https?://[^"\']+)["\'][^>]+property=["\']og:image["\']', r.text, re.IGNORECASE)
+            if m:
+                return m.group(1)
+    except Exception:
+        pass
+    return ""
+
+
+def extract_image_url(item: ET.Element, raw_desc: str) -> str:
+    # 1. enclosure
+    enc = item.find("enclosure")
+    if enc is not None and enc.attrib.get("url"):
+        url = enc.attrib["url"]
+        if any(ext in url.lower() for ext in [".jpg", ".jpeg", ".png", ".webp"]):
+            return url
+    # 2. media:content or media:thumbnail
+    for elem in item.iter():
+        tag = elem.tag.lower()
+        if tag.endswith("content") or tag.endswith("thumbnail"):
+            u = elem.attrib.get("url", "")
+            if u.startswith("http"):
+                return u
+    # 3. <img src="..."> inside description/content
+    m = re.search(r'<img[^>]+src=["\'](https?://[^"\']+)["\']', raw_desc or "", re.IGNORECASE)
+    if m:
+        return m.group(1)
+    return ""
+
+
+def fetch_image(url: str):
+    if not url:
+        return None
+    try:
+        r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code == 200 and len(r.content) > 4000:
+            img = Image.open(io.BytesIO(r.content)).convert("RGB")
+            return img
+    except Exception:
+        pass
+    return None
+
+
+def fetch_tech_auto_news(limit: int = 12):
+    stories = []
+    seen_titles = set()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    for default_cat, source_name, url in TECH_AUTO_FEEDS:
+        try:
+            resp = requests.get(url, timeout=10, headers=headers)
+            if resp.status_code != 200:
+                continue
+            root = ET.fromstring(resp.content)
+            items = root.findall(".//item")[:6]
+            for it in items:
+                title = clean_html(it.findtext("title", ""))
+                link = (it.findtext("link", "") or "").strip()
+                raw_desc = it.findtext("description", "") or ""
+                encoded_desc = ""
+                for child in it:
+                    if child.tag.lower().endswith("encoded") and child.text:
+                        encoded_desc = child.text
+                        break
+                # Avoid concatenating description + content:encoded (causes repeated opening sentence)
+                clean_d = clean_html(raw_desc)
+                clean_e = clean_html(encoded_desc)
+                summary = clean_d if len(clean_d) >= 60 else (clean_e or clean_d)
+                # Strip common boilerplate
+                summary = re.sub(r"ادامه مطلب.*", "", summary).strip()
+                summary = re.sub(r"The post .*? appeared first on .*", "", summary, flags=re.IGNORECASE).strip()
+                if not title or len(title) < 12 or not is_strong_story(title):
+                    continue
+                norm = re.sub(r"\W+", "", title)
+                if norm in seen_titles:
+                    continue
+                seen_titles.add(norm)
+                cat = classify_category(default_cat, title)
+                img_url = extract_image_url(it, encoded_desc + " " + raw_desc)
+                if not img_url and link:
+                    img_url = fetch_og_image(link)
+                hero_check = fetch_image(img_url)
+                if hero_check is None or hero_check.width < 450:
+                    continue
+                stories.append({
+                    "category": cat,
+                    "source": source_name,
+                    "title": title,
+                    "summary": summary[:220] + ("..." if len(summary) > 220 else ""),
+                    "link": link,
+                    "img_url": img_url,
+                    "score": story_score(title),
+                })
+        except Exception as exc:
+            print(f"Feed error ({source_name}): {exc}")
+
+    # Sort by relevance score (highest first) while keeping balanced mix
+    stories.sort(key=lambda s: s.get("score", 0), reverse=True)
+    picked = []
+    used_cats = set()
+    for st in stories:
+        if st["category"] not in used_cats:
+            picked.append(st)
+            used_cats.add(st["category"])
+        if len(picked) >= limit:
+            break
+    for st in stories:
+        if st not in picked:
+            picked.append(st)
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def build_profile_logo(out_path: str):
+    """Prepare 1080x1080 Instagram profile logo from approved Concept A (Kinetic Indigo)."""
+    approved_logo = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+    if os.path.exists(approved_logo):
+        img = Image.open(approved_logo).convert("RGB").resize((1080, 1080), Image.Resampling.LANCZOS)
+        img.save(out_path, quality=95)
+        return out_path
+
+    W, H = 1080, 1080
+    img = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img, step=54, color=(19, 27, 45))
+    img = add_glow_circle(img, (320, 320), 340, ACCENT_CYAN, alpha=50)
+    img = add_glow_circle(img, (760, 760), 340, ACCENT_GOLD, alpha=55)
+
+    draw = ImageDraw.Draw(img)
+
+    # Outer & inner circular badge rings (safe for Instagram circular crop)
+    pad = 86
+    draw.ellipse([pad, pad, W - pad, H - pad], outline=ACCENT_GOLD, width=10)
+    pad2 = 112
+    draw.ellipse([pad2, pad2, W - pad2, H - pad2], outline=ACCENT_CYAN, width=4)
+
+    # Geometric power/speed chevron emblem at top
+    cx, cy = W // 2, 310
+    draw.polygon([(cx - 75, cy + 40), (cx, cy - 55), (cx + 75, cy + 40), (cx + 35, cy + 40), (cx, cy - 8), (cx - 35, cy + 40)], fill=ACCENT_GOLD)
+    draw.polygon([(cx - 45, cy + 75), (cx, cy + 15), (cx + 45, cy + 75), (cx + 18, cy + 75), (cx, cy + 46), (cx - 18, cy + 75)], fill=ACCENT_CYAN)
+
+    # Brand Name in Persian (Vazirmatn ExtraBold)
+    font_brand = load_font("Vazirmatn-ExtraBold.ttf", 118)
+    brand_txt = fa("فول‌آپشن")
+    b_box = draw.textbbox((0, 0), brand_txt, font=font_brand)
+    bw = b_box[2] - b_box[0]
+    draw.text(((W - bw) // 2, 420), brand_txt, font=font_brand, fill=TEXT_WHITE)
+
+    # Subtitle pill
+    pill_w, pill_h = 540, 78
+    px = (W - pill_w) // 2
+    py = 625
+    draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=39, fill=(24, 34, 56), outline=ACCENT_GOLD, width=3)
+
+    font_handle = load_font("Vazirmatn-Bold.ttf", 36)
+    handle_txt = "FULLOPTION.TECH"
+    h_box = draw.textbbox((0, 0), handle_txt, font=font_handle)
+    hw = h_box[2] - h_box[0]
+    hh = h_box[3] - h_box[1]
+    draw.text(((W - hw) // 2, py + (pill_h - hh) // 2 - 4), handle_txt, font=font_handle, fill=ACCENT_GOLD)
+
+    # Tagline
+    font_tag = load_font("Vazirmatn-Medium.ttf", 38)
+    tag_txt = fa("موبایل  •  خودرو  •  تکنولوژی")
+    t_box = draw.textbbox((0, 0), tag_txt, font=font_tag)
+    tw = t_box[2] - t_box[0]
+    draw.text(((W - tw) // 2, 748), tag_txt, font=font_tag, fill=TEXT_MUTED)
+
+    img.save(out_path, quality=95)
+    return out_path
+
+
+def paste_hero_cover(canvas: Image.Image, hero_img: Image.Image, box: tuple, radius: int = 28):
+    x1, y1, x2, y2 = box
+    tw, th = x2 - x1, y2 - y1
+    iw, ih = hero_img.size
+    scale = max(tw / iw, th / ih)
+    nw, nh = int(iw * scale), int(ih * scale)
+    resized = hero_img.resize((nw, nh), Image.Resampling.LANCZOS)
+    left = (nw - tw) // 2
+    top = (nh - th) // 2
+    cropped = resized.crop((left, top, left + tw, top + th))
+    cropped = ImageEnhance.Contrast(cropped).enhance(1.08)
+
+    # Darken bottom of hero image for readability
+    grad = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grad)
+    for row in range(th):
+        alpha = int(175 * ((row / th) ** 1.6))
+        gd.line([(0, row), (tw, row)], fill=(11, 15, 25, alpha))
+    cropped_rgba = Image.alpha_composite(cropped.convert("RGBA"), grad)
+
+    mask = Image.new("L", (tw, th), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, tw, th], radius=radius, fill=255)
+    canvas.paste(cropped_rgba.convert("RGB"), (x1, y1), mask)
+
+
+def paste_mini_logo(canvas: Image.Image, pos: tuple, size: int = 58):
+    logo_path = os.path.join(BASE_DIR, "fulloption_logo.jpg")
+    if not os.path.exists(logo_path):
+        logo_path = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+    if not os.path.exists(logo_path):
+        return False
+    logo = Image.open(logo_path).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size, size), fill=255)
+    badge = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    badge.paste(logo, (0, 0), mask)
+    ImageDraw.Draw(badge).ellipse((1, 1, size - 2, size - 2), outline=(*ACCENT_CYAN, 200), width=2)
+    canvas.paste(badge, pos, badge)
+    return True
+
+
+def build_ig_post(story: dict, date_str: str, out_path: str):
+    """Build 1080x1350 (4:5) Instagram feed post card."""
+    W, H = 1080, 1350
+    accent = category_color(story["category"])
+    img = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img, step=54, color=(18, 26, 44))
+    img = add_glow_circle(img, (920, 160), 280, accent, alpha=45)
+    img = add_glow_circle(img, (160, 1200), 260, ACCENT_CYAN, alpha=35)
+
+    draw = ImageDraw.Draw(img)
+    margin = 60
+
+    # Top header: Brand mini-logo + handle on left, Category pill on right
+    has_logo = paste_mini_logo(img, (margin, 44), size=58)
+    font_brand_sm = load_font("Vazirmatn-Bold.ttf", 30)
+    handle_x = margin + (74 if has_logo else 0)
+    draw.text((handle_x, 54), "@FULLOPTION.TECH", font=font_brand_sm, fill=ACCENT_CYAN)
+
+    font_cat = load_font("Vazirmatn-Bold.ttf", 30)
+    cat_txt = fa(story["category"])
+    c_box = draw.textbbox((0, 0), cat_txt, font=font_cat)
+    cw = c_box[2] - c_box[0]
+    pill_w = cw + 64
+    pill_h = 58
+    px = W - margin - pill_w
+    py = 44
+    draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=29, fill=(24, 34, 56), outline=accent, width=3)
+    draw.text((px + 32, py + 8), cat_txt, font=font_cat, fill=accent)
+
+    # Hero image area (or sleek card)
+    hero_box = (margin, 132, W - margin, 650)
+    hero_img = fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        paste_hero_cover(img, hero_img, hero_box, radius=28)
+        draw.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+    else:
+        draw.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+        f_mid = load_font("Vazirmatn-ExtraBold.ttf", 64)
+        mid_txt = fa("فول‌آپشن")
+        mb = draw.textbbox((0, 0), mid_txt, font=f_mid)
+        draw.text(((W - (mb[2] - mb[0])) // 2, 345), mid_txt, font=f_mid, fill=(45, 58, 86))
+
+    # Accent bar above headline
+    draw.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
+
+    # Headline (Right-aligned Persian)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 46)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=3)
+    y = 716
+    for line in title_lines:
+        shaped = fa(line)
+        lb = draw.textbbox((0, 0), shaped, font=font_title)
+        lw = lb[2] - lb[0]
+        draw.text((W - margin - lw, y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 76
+
+    # Summary (Right-aligned Persian)
+    font_body = load_font("Vazirmatn-Regular.ttf", 32)
+    summary_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3)
+    y += 16
+    for line in summary_lines:
+        shaped = fa(line)
+        lb = draw.textbbox((0, 0), shaped, font=font_body)
+        lw = lb[2] - lb[0]
+        draw.text((W - margin - lw, y), shaped, font=font_body, fill=TEXT_MUTED)
+        y += 52
+
+    # Bottom Engagement & Brand Bar (2 clean non-overlapping rows or well-spaced)
+    bar_y1, bar_y2 = 1175, 1295
+    draw.rounded_rectangle([margin, bar_y1, W - margin, bar_y2], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+
+    font_cta = load_font("Vazirmatn-Bold.ttf", 28)
+    cta_txt = fa("نظرت چیه؟ تو کامنت بنویس  •  ذخیره کن گم نشه")
+    cb = draw.textbbox((0, 0), cta_txt, font=font_cta)
+    cw_cta = cb[2] - cb[0]
+    draw.text(((W - cw_cta) // 2, bar_y1 + 18), cta_txt, font=font_cta, fill=ACCENT_GOLD)
+
+    font_date = load_font("Vazirmatn-Regular.ttf", 24)
+    d_txt = fa(f"منبع: {story['source']}  |  {date_str}")
+    db = draw.textbbox((0, 0), d_txt, font=font_date)
+    dw_date = db[2] - db[0]
+    draw.text(((W - dw_date) // 2, bar_y1 + 66), d_txt, font=font_date, fill=TEXT_MUTED)
+
+    img.save(out_path, quality=95)
+    return out_path
+
+
+def build_ig_story(story: dict, date_str: str, out_path: str):
+    """Build 1080x1920 (9:16) Instagram Story with safe zones for UI & stickers."""
+    W, H = 1080, 1920
+    accent = category_color(story["category"])
+    img = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img, step=54, color=(18, 26, 44))
+    img = add_glow_circle(img, (540, 420), 360, accent, alpha=45)
+    img = add_glow_circle(img, (540, 1520), 320, ACCENT_CYAN, alpha=35)
+
+    draw = ImageDraw.Draw(img)
+    margin = 64
+
+    # Top safe zone starts around y=220
+    has_logo = paste_mini_logo(img, (margin, 210), size=62)
+    font_brand = load_font("Vazirmatn-ExtraBold.ttf", 44)
+    b_txt = fa("فول‌آپشن")
+    bb = draw.textbbox((0, 0), b_txt, font=font_brand)
+    draw.text((W - margin - (bb[2] - bb[0]), 205), b_txt, font=font_brand, fill=TEXT_WHITE)
+
+    font_sub = load_font("Vazirmatn-Bold.ttf", 28)
+    handle_x = margin + (78 if has_logo else 0)
+    draw.text((handle_x, 224), "@FULLOPTION.TECH", font=font_sub, fill=ACCENT_CYAN)
+
+    # Category pill
+    font_cat = load_font("Vazirmatn-Bold.ttf", 30)
+    cat_txt = fa(f"خبر فوری {story['category']}")
+    cb = draw.textbbox((0, 0), cat_txt, font=font_cat)
+    pw = (cb[2] - cb[0]) + 64
+    draw.rounded_rectangle([W - margin - pw, 295, W - margin, 355], radius=30, fill=(24, 34, 56), outline=accent, width=3)
+    draw.text((W - margin - pw + 32, 304), cat_txt, font=font_cat, fill=accent)
+
+    # Hero image
+    hero_box = (margin, 395, W - margin, 960)
+    hero_img = fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        paste_hero_cover(img, hero_img, hero_box, radius=32)
+        draw.rounded_rectangle(hero_box, radius=32, outline=BORDER_SUBTLE, width=2)
+    else:
+        draw.rounded_rectangle(hero_box, radius=32, fill=BG_CARD, outline=accent, width=2)
+
+    # Headline
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 50)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=3)
+    y = 1005
+    for line in title_lines:
+        shaped = fa(line)
+        lb = draw.textbbox((0, 0), shaped, font=font_title)
+        draw.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 82
+
+    # Summary
+    font_body = load_font("Vazirmatn-Regular.ttf", 34)
+    sum_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3)
+    y += 20
+    for line in sum_lines:
+        shaped = fa(line)
+        lb = draw.textbbox((0, 0), shaped, font=font_body)
+        draw.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_body, fill=TEXT_MUTED)
+        y += 56
+
+    # Sticker Safe Zone box at bottom (above Instagram reply bar)
+    st_y1, st_y2 = 1490, 1660
+    draw.rounded_rectangle([margin + 40, st_y1, W - margin - 40, st_y2], radius=28, fill=(20, 28, 46), outline=accent, width=2)
+    font_st = load_font("Vazirmatn-Bold.ttf", 30)
+    st_txt = fa("جای استیکر نظرسنجی / ری‌اکشن اینستاگرام")
+    sb = draw.textbbox((0, 0), st_txt, font=font_st)
+    draw.text(((W - (sb[2] - sb[0])) // 2, st_y1 + 62), st_txt, font=font_st, fill=ACCENT_GOLD)
+
+    img.save(out_path, quality=95)
+    return out_path
+
+
+def build_ig_caption(story: dict) -> str:
+    cat = story["category"]
+    extra_tags = {
+        "خودرو": "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو #ماشین_باز",
+        "موبایل": "#موبایل #گوشی #آیفون #سامسونگ #شیائومی",
+        "هوش مصنوعی": "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری",
+    }.get(cat, "#تکنولوژی #فناوری #گجت #دیجیتال")
+
+    return (
+        f"⚡ {story['title']}\n\n"
+        f"{story['summary']}\n\n"
+        f"💬 شما نظرتون چیه؟ توی کامنت‌ها بنویسید!\n"
+        f"🔖 برای دوستات بفرست و ذخیره کن تا گم نشه.\n\n"
+        f"📌 منبع: {story['source']}\n"
+        f"🆔 @fulloption.tech\n\n"
+        f"#فول_آپشن #فول_اپشن {extra_tags}"
+    )
+
+
+def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str = ""):
+    url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    with open(photo_path, "rb") as f:
+        data = {"chat_id": chat_id}
+        if caption:
+            data["caption"] = caption[:1024]
+        r = requests.post(url, data=data, files={"photo": f}, timeout=25)
+    return r.json()
+
+
+def load_seen_stories() -> set:
+    if os.path.exists(SEEN_FILE):
+        try:
+            with open(SEEN_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return set(data if isinstance(data, list) else [])
+        except Exception:
+            pass
+    return set()
+
+
+def save_seen_stories(seen: set):
+    try:
+        items = list(seen)[-300:]
+        with open(SEEN_FILE, "w", encoding="utf-8") as f:
+            json.dump(items, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description="FullOption Instagram Generator")
+    parser.add_argument("--token", default=os.getenv("BOT_TOKEN", ""), help="Telegram Bot Token")
+    parser.add_argument("--chat-id", default=os.getenv("FULLOPTION_CHAT_ID", ""), help="Target Telegram Chat ID")
+    parser.add_argument("--with-logo", action="store_true", help="Also generate & send profile logo")
+    parser.add_argument("--count", type=int, default=1, help="Number of stories to generate")
+    parser.add_argument("--dry-run", action="store_true", help="Generate images locally without sending")
+    args = parser.parse_args()
+
+    _, date_str, time_str = get_tehran_now()
+    print(f"Running FullOption IG generator | {date_str} {time_str}")
+
+    if args.with_logo:
+        logo_out = os.path.join(BASE_DIR, "fulloption_logo.jpg")
+        build_profile_logo(logo_out)
+        print(f"Generated logo: {logo_out}")
+        if not args.dry_run and args.token and args.chat_id:
+            res = send_telegram_photo(args.token, args.chat_id, logo_out, "🎨 لوگوی پیشنهادی پروفایل فول‌آپشن (@fulloption.tech) — سایز 1080×1080")
+            print("Logo sent:", res.get("ok"))
+
+    seen_keys = load_seen_stories()
+    stories = fetch_tech_auto_news(limit=max(args.count * 3, 10))
+    if not args.dry_run:
+        fresh = [s for s in stories if re.sub(r"\W+", "", s["title"]) not in seen_keys]
+        if fresh:
+            stories = fresh
+    if not stories:
+        print("No stories found.")
+        return
+
+    for idx, story in enumerate(stories[: args.count], start=1):
+        post_out = os.path.join(BASE_DIR, f"fulloption_post_{idx}.jpg")
+        story_out = os.path.join(BASE_DIR, f"fulloption_story_{idx}.jpg")
+        build_ig_post(story, date_str, post_out)
+        build_ig_story(story, date_str, story_out)
+        caption = build_ig_caption(story)
+        print(f"Generated [{story['category']}] {story['title']}")
+        if not args.dry_run and args.token and args.chat_id:
+            r1 = send_telegram_photo(args.token, args.chat_id, post_out, f"📸 پست اینستاگرام (4:5)\n\n{caption}")
+            r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
+            print(f"Sent post={r1.get('ok')} story={r2.get('ok')}")
+            if r1.get("ok"):
+                seen_keys.add(re.sub(r"\W+", "", story["title"]))
+
+    if not args.dry_run:
+        save_seen_stories(seen_keys)
+
+
+if __name__ == "__main__":
+    main()

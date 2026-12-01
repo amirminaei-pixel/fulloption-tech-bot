@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.DS_Store
+fulloption_post_*.jpg
+fulloption_story_*.jpg
