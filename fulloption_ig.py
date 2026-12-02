@@ -69,15 +69,24 @@ TECH_AUTO_FEEDS = [
     ("گجت و موبایل", "گجت‌نیوز", "https://gadgetnews.net/feed/"),
     ("گجت و بازی", "ویجیاتو", "https://vigiato.net/feed"),
     ("فین‌تک", "راه پرداخت", "https://way2pay.ir/feed/"),
+    ("تکنولوژی و موبایل", "سخت‌افزارمگ", "https://www.sakhtafzarmag.com/feed/"),
+    ("تکنولوژی و موبایل", "آی‌تی‌رسان", "https://itresan.com/feed/"),
     ("فناوری", "ایسنا", "https://www.isna.ir/rss?tp=5"),
 ]
 
 GLOBAL_FEEDS = [
     ("تکنولوژی", "TechCrunch", "https://techcrunch.com/feed/"),
     ("تکنولوژی", "The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("تکنولوژی", "Engadget", "https://www.engadget.com/rss.xml"),
+    ("تکنولوژی", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
+    ("هوش مصنوعی", "VentureBeat AI", "https://venturebeat.com/category/ai/feed/"),
     ("موبایل", "9to5Mac", "https://9to5mac.com/feed/"),
+    ("موبایل", "9to5Google", "https://9to5google.com/feed/"),
+    ("موبایل", "GSMArena", "https://www.gsmarena.com/rss-news-reviews.php3"),
     ("خودرو", "Electrek", "https://electrek.co/feed/"),
+    ("خودرو", "InsideEVs", "https://insideevs.com/rss/news/all/"),
     ("خودرو", "Motor1", "https://www.motor1.com/rss/news/all/"),
+    ("خودرو", "Car and Driver", "https://www.caranddriver.com/rss/all.xml/"),
 ]
 
 
