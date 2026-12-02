@@ -73,7 +73,9 @@ TECH_AUTO_FEEDS = [
 ]
 
 GLOBAL_FEEDS = [
+    ("تکنولوژی", "TechCrunch", "https://techcrunch.com/feed/"),
     ("تکنولوژی", "The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("موبایل", "9to5Mac", "https://9to5mac.com/feed/"),
     ("خودرو", "Electrek", "https://electrek.co/feed/"),
     ("خودرو", "Motor1", "https://www.motor1.com/rss/news/all/"),
 ]
