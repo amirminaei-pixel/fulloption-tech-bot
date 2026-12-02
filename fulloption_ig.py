@@ -72,6 +72,12 @@ TECH_AUTO_FEEDS = [
     ("فناوری", "ایسنا", "https://www.isna.ir/rss?tp=5"),
 ]
 
+GLOBAL_FEEDS = [
+    ("تکنولوژی", "The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("خودرو", "Electrek", "https://electrek.co/feed/"),
+    ("خودرو", "Motor1", "https://www.motor1.com/rss/news/all/"),
+]
+
 
 def fa(text: str) -> str:
     if not text:
