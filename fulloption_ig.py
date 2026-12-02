@@ -383,6 +383,77 @@ def fetch_tech_auto_news(limit: int = 12, seen_keys: list | set | None = None):
     return picked
 
 
+def fetch_global_news(limit: int = 4, seen_keys: list | set | None = None):
+    """Fetch top stories from GLOBAL_FEEDS, extract images, and translate to Persian."""
+    stories = []
+    seen_set = set(seen_keys) if seen_keys else set()
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        )
+    }
+
+    for default_cat, source_name, url in GLOBAL_FEEDS:
+        try:
+            r = requests.get(url, timeout=12, headers=headers)
+            r.raise_for_status()
+            root = ET.fromstring(r.content)
+            items = root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry")
+            for item in items[:6]:
+                raw_title = clean_html(
+                    item.findtext("title")
+                    or item.findtext("{http://www.w3.org/2005/Atom}title")
+                    or ""
+                )
+                if not raw_title:
+                    continue
+                link_el = item.find("link")
+                link = (
+                    (link_el.text or link_el.attrib.get("href", ""))
+                    if link_el is not None
+                    else ""
+                )
+                desc = clean_html(
+                    item.findtext("description")
+                    or item.findtext("{http://www.w3.org/2005/Atom}summary")
+                    or ""
+                )[:350]
+                img_url = extract_image_url(item, item.findtext("description") or "")
+                if not img_url and link:
+                    img_url = fetch_og_image(link)
+                hero_img = fetch_image(img_url) if img_url else None
+                if hero_img is None:
+                    continue
+
+                translated = translate_story_fa(raw_title, desc, source_name, default_cat)
+                if not translated:
+                    continue
+                fa_title, fa_summary = translated
+                norm_key = re.sub(r"\W+", "", fa_title)
+                if norm_key in seen_set:
+                    continue
+                seen_set.add(norm_key)
+                stories.append(
+                    {
+                        "category": default_cat,
+                        "source": source_name,
+                        "title": fa_title,
+                        "summary": fa_summary,
+                        "link": link,
+                        "img_url": img_url,
+                        "hero_img": hero_img,
+                        "score": 100,
+                    }
+                )
+                if len(stories) >= limit:
+                    return stories
+        except Exception as exc:
+            print(f"Global feed error ({source_name}): {exc}")
+
+    return stories[:limit]
+
+
 def build_profile_logo(out_path: str):
     """Prepare 1080x1080 Instagram profile logo from approved Concept A (Kinetic Indigo)."""
     approved_logo = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
@@ -1871,6 +1942,48 @@ def generate_ai_caption(story: dict) -> str | None:
         return None
 
 
+def translate_story_fa(title: str, summary: str, source: str, category: str) -> tuple[str, str] | None:
+    """Translate and rewrite an English tech/auto story into engaging Persian Instagram tone."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            f"دسته: {category}\n"
+            f"منبع: {source}\n"
+            f"تیتر انگلیسی: {title}\n"
+            f"خلاصه انگلیسی: {summary}\n\n"
+            "این خبر را به فارسی روان، جذاب و صمیمی (لحن پیج اینستاگرام @fulloption.tech، نه ترجمه ماشینی خشک) بازنویسی کن.\n"
+            "خروجی را دقیقاً با این فرمت برگردان:\n"
+            "TITLE: <تیتر کوتاه و جذاب فارسی حداکثر ۱۰ کلمه>\n"
+            "SUMMARY: <خلاصه روان ۲ تا ۳ جمله‌ای فارسی حداکثر ۱۹۰ کاراکتر>"
+        )
+        interaction = client.interactions.create(
+            model="gemini-4-hydrogen",
+            system_instruction=(
+                "تو سردبیر و مترجم حرفه‌ای پیج تکنولوژی و خودرو @fulloption.tech هستی. "
+                "خبرهای انگلیسی را به فارسی طبیعی، امروزی و دقیق بازنویسی می‌کنی."
+            ),
+            input=prompt,
+        )
+        text = (interaction.output_text or "").strip()
+        fa_title, fa_summary = "", ""
+        for line in text.splitlines():
+            if line.startswith("TITLE:"):
+                fa_title = line.split("TITLE:", 1)[1].strip()
+            elif line.startswith("SUMMARY:"):
+                fa_summary = line.split("SUMMARY:", 1)[1].strip()
+        if fa_title and fa_summary:
+            return fa_title, fa_summary
+        return None
+    except Exception as exc:
+        print(f"Gemini translation failed ({source}): {exc}")
+        return None
+
+
 def build_ig_caption(story: dict) -> str:
     ai_caption = generate_ai_caption(story)
     if ai_caption:
@@ -1982,6 +2095,7 @@ def main():
     parser.add_argument("--reel-out", default="fulloption_reel_cover.jpg", help="Output filename for the Reel cover")
     parser.add_argument("--with-reels", action="store_true", help="Also generate & send 9:16 MP4 Reel video")
     parser.add_argument("--with-carousel", action="store_true", help="Also generate & send 4:5 multi-slide Carousel")
+    parser.add_argument("--with-global", action="store_true", help="Also fetch & translate stories from GLOBAL_FEEDS")
     parser.add_argument(
         "--audio",
         default=os.path.join(BASE_DIR, "assets", "default_reel_beat.mp3"),
@@ -2029,6 +2143,12 @@ def main():
         limit=max(args.count * 3, 10),
         seen_keys=None if args.dry_run else seen_keys,
     )
+    if args.with_global:
+        global_stories = fetch_global_news(
+            limit=max(args.count, 2),
+            seen_keys=None if args.dry_run else seen_keys,
+        )
+        stories = global_stories + stories
     if args.category:
         cat_filter = args.category.strip()
         stories = [s for s in stories if cat_filter in s["category"]]
