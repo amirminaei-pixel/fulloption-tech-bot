@@ -2692,8 +2692,15 @@ def main():
             print(f"Generated carousel ({len(carousel_paths)} slides) for story {idx}")
         reel_out = os.path.join(BASE_DIR, f"fulloption_reel_{idx}.mp4")
         if args.with_reels:
-            build_ig_reel_video(story, date_str, reel_out, audio_path=args.audio)
-            print(f"Generated Reel video: {reel_out}")
+            chosen_audio = args.audio
+            if chosen_audio == os.path.join(BASE_DIR, "assets", "default_reel_beat.mp3"):
+                assets_dir = os.path.join(BASE_DIR, "assets")
+                mp3s = [os.path.join(assets_dir, f) for f in os.listdir(assets_dir) if f.lower().endswith(".mp3")]
+                if mp3s:
+                    import random
+                    chosen_audio = random.choice(mp3s)
+            build_ig_reel_video(story, date_str, reel_out, audio_path=chosen_audio)
+            print(f"Generated Reel video: {reel_out} (audio={os.path.basename(chosen_audio)})")
         if not args.dry_run and args.token and args.chat_id:
             r1 = send_telegram_photo(args.token, args.chat_id, post_out, f"📸 پست اینستاگرام (4:5)\n\n{caption}")
             r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
