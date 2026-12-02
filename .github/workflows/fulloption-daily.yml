@@ -25,6 +25,15 @@ on:
         description: 'Optional custom headline for the Reel cover'
         required: false
         default: '۳ قابلیت هوش مصنوعی که همین امروز کارتو جلو می‌ندازه!'
+      with_reels:
+        description: 'Generate & send 9:16 MP4 Reel video to Telegram'
+        type: boolean
+        required: false
+        default: false
+      category:
+        description: 'Optional category filter (e.g. هوش مصنوعی, خودرو, موبایل)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -55,6 +64,8 @@ jobs:
           INPUT_SEND_REEL: ${{ github.event.inputs.send_reel_cover }}
           INPUT_REEL_ONLY: ${{ github.event.inputs.reel_only }}
           INPUT_REEL_TITLE: ${{ github.event.inputs.reel_title }}
+          INPUT_WITH_REELS: ${{ github.event.inputs.with_reels }}
+          INPUT_CATEGORY: ${{ github.event.inputs.category }}
         run: |
           COUNT="${INPUT_COUNT:-2}"
           ARGS=(--count "$COUNT")
@@ -66,6 +77,12 @@ jobs:
           fi
           if [ "$INPUT_REEL_ONLY" = "true" ]; then
             ARGS+=(--reel-only)
+          fi
+          if [ "$INPUT_WITH_REELS" = "true" ]; then
+            ARGS+=(--with-reels)
+          fi
+          if [ -n "$INPUT_CATEGORY" ]; then
+            ARGS+=(--category "$INPUT_CATEGORY")
           fi
           python fulloption_ig.py "${ARGS[@]}"
 

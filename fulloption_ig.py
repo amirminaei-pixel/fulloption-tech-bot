@@ -1265,7 +1265,11 @@ def main():
     parser.add_argument("--reel-category", default="هوش مصنوعی", help="Category badge on the Reel cover")
     parser.add_argument("--reel-out", default="fulloption_reel_cover.jpg", help="Output filename for the Reel cover")
     parser.add_argument("--with-reels", action="store_true", help="Also generate & send 9:16 MP4 Reel video")
-    parser.add_argument("--audio", default="", help="Optional path to royalty-free audio file (.mp3/.wav) for Reel")
+    parser.add_argument(
+        "--audio",
+        default=os.path.join(BASE_DIR, "assets", "default_reel_beat.mp3"),
+        help="Optional path to royalty-free audio file (.mp3/.wav) for Reel",
+    )
     parser.add_argument("--category", default="", help="Filter stories by category (e.g. 'هوش مصنوعی', 'خودرو', 'موبایل')")
     parser.add_argument("--count", type=int, default=1, help="Number of stories to generate")
     parser.add_argument("--dry-run", action="store_true", help="Generate images locally without sending")
