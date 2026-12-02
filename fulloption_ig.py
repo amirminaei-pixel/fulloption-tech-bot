@@ -5,6 +5,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 import arabic_reshaper
@@ -418,6 +420,109 @@ def build_profile_logo(out_path: str):
     return out_path
 
 
+def build_ig_reel_video(
+    story: dict,
+    date_str: str,
+    out_path: str,
+    audio_path: str = "",
+):
+    """Build 1080x1920 (9:16) 12s animated-slide Reel MP4 using imageio-ffmpeg."""
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    W, H = 1080, 1920
+    accent = category_color(story["category"])
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        f1 = os.path.join(tmpdir, "slide1.png")
+        f2 = os.path.join(tmpdir, "slide2.png")
+        f3 = os.path.join(tmpdir, "slide3.png")
+
+        # Slide 1 (0-4s): Branded Reel Cover with hero image & headline
+        build_ig_reel_cover(
+            title=story["title"],
+            subtitle=f"{story['source']}  •  {date_str}",
+            category=story["category"],
+            out_path=f1,
+            hero_img=hero_img,
+        )
+
+        # Slide 2 (4-9s): Summary + Hero visual
+        s2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s2, step=54, color=(18, 26, 44))
+        s2 = add_glow_circle(s2, (540, 520), 340, accent, alpha=50)
+        d2 = ImageDraw.Draw(s2)
+        margin = 76
+        paste_mini_logo(s2, (margin, 240), size=60)
+        d2.text((margin + 76, 252), "@FULLOPTION.TECH", font=load_font("Vazirmatn-Bold.ttf", 28), fill=ACCENT_CYAN)
+        if hero_img is not None:
+            paste_hero_cover(s2, hero_img, (margin, 360, W - margin, 860), radius=30)
+            d2.rounded_rectangle([margin, 360, W - margin, 860], radius=30, outline=accent, width=2)
+        font_sum = load_font("Vazirmatn-Medium.ttf", 40)
+        y = 930
+        for line in wrap_fa_lines(story["summary"], font_sum, W - 2 * margin, d2, max_lines=5):
+            shaped = fa(line)
+            lb = d2.textbbox((0, 0), shaped, font=font_sum)
+            d2.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_sum, fill=TEXT_WHITE)
+            y += 72
+        s2.save(f2)
+
+        # Slide 3 (9-12s): Outro CTA with FO logo
+        s3 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s3, step=54, color=(18, 26, 44))
+        s3 = add_glow_circle(s3, (540, 820), 360, ACCENT_CYAN, alpha=55)
+        d3 = ImageDraw.Draw(s3)
+        fo_path = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+        if os.path.exists(fo_path):
+            fo_size = 280
+            fo_img = Image.open(fo_path).convert("RGBA").resize((fo_size, fo_size), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (fo_size, fo_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, fo_size, fo_size), fill=255)
+            vx, vy = (W - fo_size) // 2, 620
+            s3.paste(fo_img.convert("RGB"), (vx, vy), mask)
+            d3.ellipse([vx - 5, vy - 5, vx + fo_size + 5, vy + fo_size + 5], outline=accent, width=4)
+        d3.rounded_rectangle([160, 980, W - 160, 1080], radius=50, fill=(24, 34, 56), outline=accent, width=3)
+        cta = fa("سیو کن و بفرست برای رفیقت ⚡")
+        f_cta = load_font("Vazirmatn-ExtraBold.ttf", 38)
+        cb = d3.textbbox((0, 0), cta, font=f_cta)
+        d3.text(((W - (cb[2] - cb[0])) // 2, 1005), cta, font=f_cta, fill=TEXT_WHITE)
+        f_at = load_font("Vazirmatn-Bold.ttf", 34)
+        ab = d3.textbbox((0, 0), "@FULLOPTION.TECH", font=f_at)
+        d3.text(((W - (ab[2] - ab[0])) // 2, 1130), "@FULLOPTION.TECH", font=f_at, fill=ACCENT_CYAN)
+        s3.save(f3)
+
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-loop", "1", "-t", "4", "-i", f1,
+            "-loop", "1", "-t", "5", "-i", f2,
+            "-loop", "1", "-t", "3", "-i", f3,
+        ]
+        has_audio = bool(audio_path and os.path.exists(audio_path))
+        if has_audio:
+            cmd += ["-stream_loop", "-1", "-i", audio_path]
+        else:
+            cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+
+        filter_complex = (
+            "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[v]"
+        )
+        cmd += [
+            "-filter_complex", filter_complex,
+            "-map", "[v]", "-map", "3:a",
+            "-t", "12",
+            "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+        ]
+        if has_audio:
+            cmd += ["-af", "afade=t=out:st=10:d=2"]
+        cmd += [out_path]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    return out_path
+
+
 def paste_hero_cover(canvas: Image.Image, hero_img: Image.Image, box: tuple, radius: int = 28):
     x1, y1, x2, y2 = box
     tw, th = x2 - x1, y2 - y1
@@ -546,6 +651,109 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
     return out_path
 
 
+def build_ig_reel_video(
+    story: dict,
+    date_str: str,
+    out_path: str,
+    audio_path: str = "",
+):
+    """Build 1080x1920 (9:16) 12s animated-slide Reel MP4 using imageio-ffmpeg."""
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    W, H = 1080, 1920
+    accent = category_color(story["category"])
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        f1 = os.path.join(tmpdir, "slide1.png")
+        f2 = os.path.join(tmpdir, "slide2.png")
+        f3 = os.path.join(tmpdir, "slide3.png")
+
+        # Slide 1 (0-4s): Branded Reel Cover with hero image & headline
+        build_ig_reel_cover(
+            title=story["title"],
+            subtitle=f"{story['source']}  •  {date_str}",
+            category=story["category"],
+            out_path=f1,
+            hero_img=hero_img,
+        )
+
+        # Slide 2 (4-9s): Summary + Hero visual
+        s2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s2, step=54, color=(18, 26, 44))
+        s2 = add_glow_circle(s2, (540, 520), 340, accent, alpha=50)
+        d2 = ImageDraw.Draw(s2)
+        margin = 76
+        paste_mini_logo(s2, (margin, 240), size=60)
+        d2.text((margin + 76, 252), "@FULLOPTION.TECH", font=load_font("Vazirmatn-Bold.ttf", 28), fill=ACCENT_CYAN)
+        if hero_img is not None:
+            paste_hero_cover(s2, hero_img, (margin, 360, W - margin, 860), radius=30)
+            d2.rounded_rectangle([margin, 360, W - margin, 860], radius=30, outline=accent, width=2)
+        font_sum = load_font("Vazirmatn-Medium.ttf", 40)
+        y = 930
+        for line in wrap_fa_lines(story["summary"], font_sum, W - 2 * margin, d2, max_lines=5):
+            shaped = fa(line)
+            lb = d2.textbbox((0, 0), shaped, font=font_sum)
+            d2.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_sum, fill=TEXT_WHITE)
+            y += 72
+        s2.save(f2)
+
+        # Slide 3 (9-12s): Outro CTA with FO logo
+        s3 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s3, step=54, color=(18, 26, 44))
+        s3 = add_glow_circle(s3, (540, 820), 360, ACCENT_CYAN, alpha=55)
+        d3 = ImageDraw.Draw(s3)
+        fo_path = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+        if os.path.exists(fo_path):
+            fo_size = 280
+            fo_img = Image.open(fo_path).convert("RGBA").resize((fo_size, fo_size), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (fo_size, fo_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, fo_size, fo_size), fill=255)
+            vx, vy = (W - fo_size) // 2, 620
+            s3.paste(fo_img.convert("RGB"), (vx, vy), mask)
+            d3.ellipse([vx - 5, vy - 5, vx + fo_size + 5, vy + fo_size + 5], outline=accent, width=4)
+        d3.rounded_rectangle([160, 980, W - 160, 1080], radius=50, fill=(24, 34, 56), outline=accent, width=3)
+        cta = fa("سیو کن و بفرست برای رفیقت ⚡")
+        f_cta = load_font("Vazirmatn-ExtraBold.ttf", 38)
+        cb = d3.textbbox((0, 0), cta, font=f_cta)
+        d3.text(((W - (cb[2] - cb[0])) // 2, 1005), cta, font=f_cta, fill=TEXT_WHITE)
+        f_at = load_font("Vazirmatn-Bold.ttf", 34)
+        ab = d3.textbbox((0, 0), "@FULLOPTION.TECH", font=f_at)
+        d3.text(((W - (ab[2] - ab[0])) // 2, 1130), "@FULLOPTION.TECH", font=f_at, fill=ACCENT_CYAN)
+        s3.save(f3)
+
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-loop", "1", "-t", "4", "-i", f1,
+            "-loop", "1", "-t", "5", "-i", f2,
+            "-loop", "1", "-t", "3", "-i", f3,
+        ]
+        has_audio = bool(audio_path and os.path.exists(audio_path))
+        if has_audio:
+            cmd += ["-stream_loop", "-1", "-i", audio_path]
+        else:
+            cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+
+        filter_complex = (
+            "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[v]"
+        )
+        cmd += [
+            "-filter_complex", filter_complex,
+            "-map", "[v]", "-map", "3:a",
+            "-t", "12",
+            "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+        ]
+        if has_audio:
+            cmd += ["-af", "afade=t=out:st=10:d=2"]
+        cmd += [out_path]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    return out_path
+
+
 def build_ig_story(story: dict, date_str: str, out_path: str):
     """Build 1080x1920 (9:16) Instagram Story with safe zones for UI & stickers."""
     W, H = 1080, 1920
@@ -615,6 +823,109 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
     draw.text(((W - (sb[2] - sb[0])) // 2, st_y1 + 62), st_txt, font=font_st, fill=ACCENT_GOLD)
 
     img.save(out_path, quality=95)
+    return out_path
+
+
+def build_ig_reel_video(
+    story: dict,
+    date_str: str,
+    out_path: str,
+    audio_path: str = "",
+):
+    """Build 1080x1920 (9:16) 12s animated-slide Reel MP4 using imageio-ffmpeg."""
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    W, H = 1080, 1920
+    accent = category_color(story["category"])
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        f1 = os.path.join(tmpdir, "slide1.png")
+        f2 = os.path.join(tmpdir, "slide2.png")
+        f3 = os.path.join(tmpdir, "slide3.png")
+
+        # Slide 1 (0-4s): Branded Reel Cover with hero image & headline
+        build_ig_reel_cover(
+            title=story["title"],
+            subtitle=f"{story['source']}  •  {date_str}",
+            category=story["category"],
+            out_path=f1,
+            hero_img=hero_img,
+        )
+
+        # Slide 2 (4-9s): Summary + Hero visual
+        s2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s2, step=54, color=(18, 26, 44))
+        s2 = add_glow_circle(s2, (540, 520), 340, accent, alpha=50)
+        d2 = ImageDraw.Draw(s2)
+        margin = 76
+        paste_mini_logo(s2, (margin, 240), size=60)
+        d2.text((margin + 76, 252), "@FULLOPTION.TECH", font=load_font("Vazirmatn-Bold.ttf", 28), fill=ACCENT_CYAN)
+        if hero_img is not None:
+            paste_hero_cover(s2, hero_img, (margin, 360, W - margin, 860), radius=30)
+            d2.rounded_rectangle([margin, 360, W - margin, 860], radius=30, outline=accent, width=2)
+        font_sum = load_font("Vazirmatn-Medium.ttf", 40)
+        y = 930
+        for line in wrap_fa_lines(story["summary"], font_sum, W - 2 * margin, d2, max_lines=5):
+            shaped = fa(line)
+            lb = d2.textbbox((0, 0), shaped, font=font_sum)
+            d2.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_sum, fill=TEXT_WHITE)
+            y += 72
+        s2.save(f2)
+
+        # Slide 3 (9-12s): Outro CTA with FO logo
+        s3 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s3, step=54, color=(18, 26, 44))
+        s3 = add_glow_circle(s3, (540, 820), 360, ACCENT_CYAN, alpha=55)
+        d3 = ImageDraw.Draw(s3)
+        fo_path = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+        if os.path.exists(fo_path):
+            fo_size = 280
+            fo_img = Image.open(fo_path).convert("RGBA").resize((fo_size, fo_size), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (fo_size, fo_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, fo_size, fo_size), fill=255)
+            vx, vy = (W - fo_size) // 2, 620
+            s3.paste(fo_img.convert("RGB"), (vx, vy), mask)
+            d3.ellipse([vx - 5, vy - 5, vx + fo_size + 5, vy + fo_size + 5], outline=accent, width=4)
+        d3.rounded_rectangle([160, 980, W - 160, 1080], radius=50, fill=(24, 34, 56), outline=accent, width=3)
+        cta = fa("سیو کن و بفرست برای رفیقت ⚡")
+        f_cta = load_font("Vazirmatn-ExtraBold.ttf", 38)
+        cb = d3.textbbox((0, 0), cta, font=f_cta)
+        d3.text(((W - (cb[2] - cb[0])) // 2, 1005), cta, font=f_cta, fill=TEXT_WHITE)
+        f_at = load_font("Vazirmatn-Bold.ttf", 34)
+        ab = d3.textbbox((0, 0), "@FULLOPTION.TECH", font=f_at)
+        d3.text(((W - (ab[2] - ab[0])) // 2, 1130), "@FULLOPTION.TECH", font=f_at, fill=ACCENT_CYAN)
+        s3.save(f3)
+
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-loop", "1", "-t", "4", "-i", f1,
+            "-loop", "1", "-t", "5", "-i", f2,
+            "-loop", "1", "-t", "3", "-i", f3,
+        ]
+        has_audio = bool(audio_path and os.path.exists(audio_path))
+        if has_audio:
+            cmd += ["-stream_loop", "-1", "-i", audio_path]
+        else:
+            cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+
+        filter_complex = (
+            "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[v]"
+        )
+        cmd += [
+            "-filter_complex", filter_complex,
+            "-map", "[v]", "-map", "3:a",
+            "-t", "12",
+            "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+        ]
+        if has_audio:
+            cmd += ["-af", "afade=t=out:st=10:d=2"]
+        cmd += [out_path]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     return out_path
 
 
@@ -728,6 +1039,109 @@ def build_ig_reel_cover(
     return out_path
 
 
+def build_ig_reel_video(
+    story: dict,
+    date_str: str,
+    out_path: str,
+    audio_path: str = "",
+):
+    """Build 1080x1920 (9:16) 12s animated-slide Reel MP4 using imageio-ffmpeg."""
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    W, H = 1080, 1920
+    accent = category_color(story["category"])
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        f1 = os.path.join(tmpdir, "slide1.png")
+        f2 = os.path.join(tmpdir, "slide2.png")
+        f3 = os.path.join(tmpdir, "slide3.png")
+
+        # Slide 1 (0-4s): Branded Reel Cover with hero image & headline
+        build_ig_reel_cover(
+            title=story["title"],
+            subtitle=f"{story['source']}  •  {date_str}",
+            category=story["category"],
+            out_path=f1,
+            hero_img=hero_img,
+        )
+
+        # Slide 2 (4-9s): Summary + Hero visual
+        s2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s2, step=54, color=(18, 26, 44))
+        s2 = add_glow_circle(s2, (540, 520), 340, accent, alpha=50)
+        d2 = ImageDraw.Draw(s2)
+        margin = 76
+        paste_mini_logo(s2, (margin, 240), size=60)
+        d2.text((margin + 76, 252), "@FULLOPTION.TECH", font=load_font("Vazirmatn-Bold.ttf", 28), fill=ACCENT_CYAN)
+        if hero_img is not None:
+            paste_hero_cover(s2, hero_img, (margin, 360, W - margin, 860), radius=30)
+            d2.rounded_rectangle([margin, 360, W - margin, 860], radius=30, outline=accent, width=2)
+        font_sum = load_font("Vazirmatn-Medium.ttf", 40)
+        y = 930
+        for line in wrap_fa_lines(story["summary"], font_sum, W - 2 * margin, d2, max_lines=5):
+            shaped = fa(line)
+            lb = d2.textbbox((0, 0), shaped, font=font_sum)
+            d2.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_sum, fill=TEXT_WHITE)
+            y += 72
+        s2.save(f2)
+
+        # Slide 3 (9-12s): Outro CTA with FO logo
+        s3 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(s3, step=54, color=(18, 26, 44))
+        s3 = add_glow_circle(s3, (540, 820), 360, ACCENT_CYAN, alpha=55)
+        d3 = ImageDraw.Draw(s3)
+        fo_path = os.path.join(BASE_DIR, "logos", "fo_concept_a_kinetic_indigo.jpg")
+        if os.path.exists(fo_path):
+            fo_size = 280
+            fo_img = Image.open(fo_path).convert("RGBA").resize((fo_size, fo_size), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (fo_size, fo_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, fo_size, fo_size), fill=255)
+            vx, vy = (W - fo_size) // 2, 620
+            s3.paste(fo_img.convert("RGB"), (vx, vy), mask)
+            d3.ellipse([vx - 5, vy - 5, vx + fo_size + 5, vy + fo_size + 5], outline=accent, width=4)
+        d3.rounded_rectangle([160, 980, W - 160, 1080], radius=50, fill=(24, 34, 56), outline=accent, width=3)
+        cta = fa("سیو کن و بفرست برای رفیقت ⚡")
+        f_cta = load_font("Vazirmatn-ExtraBold.ttf", 38)
+        cb = d3.textbbox((0, 0), cta, font=f_cta)
+        d3.text(((W - (cb[2] - cb[0])) // 2, 1005), cta, font=f_cta, fill=TEXT_WHITE)
+        f_at = load_font("Vazirmatn-Bold.ttf", 34)
+        ab = d3.textbbox((0, 0), "@FULLOPTION.TECH", font=f_at)
+        d3.text(((W - (ab[2] - ab[0])) // 2, 1130), "@FULLOPTION.TECH", font=f_at, fill=ACCENT_CYAN)
+        s3.save(f3)
+
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-loop", "1", "-t", "4", "-i", f1,
+            "-loop", "1", "-t", "5", "-i", f2,
+            "-loop", "1", "-t", "3", "-i", f3,
+        ]
+        has_audio = bool(audio_path and os.path.exists(audio_path))
+        if has_audio:
+            cmd += ["-stream_loop", "-1", "-i", audio_path]
+        else:
+            cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+
+        filter_complex = (
+            "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[v]"
+        )
+        cmd += [
+            "-filter_complex", filter_complex,
+            "-map", "[v]", "-map", "3:a",
+            "-t", "12",
+            "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+        ]
+        if has_audio:
+            cmd += ["-af", "afade=t=out:st=10:d=2"]
+        cmd += [out_path]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    return out_path
+
+
 def generate_ai_caption(story: dict) -> str | None:
     """Generate an engaging Persian Instagram caption using Gemini 4 Hydrogen."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -800,6 +1214,16 @@ def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str 
     return r.json()
 
 
+def send_telegram_video(token: str, chat_id: str, video_path: str, caption: str = ""):
+    url = f"https://api.telegram.org/bot{token}/sendVideo"
+    with open(video_path, "rb") as f:
+        data = {"chat_id": chat_id, "supports_streaming": "true"}
+        if caption:
+            data["caption"] = caption[:1024]
+        r = requests.post(url, data=data, files={"video": f}, timeout=60)
+    return r.json()
+
+
 def load_seen_stories() -> list:
     if os.path.exists(SEEN_FILE):
         try:
@@ -840,6 +1264,9 @@ def main():
     )
     parser.add_argument("--reel-category", default="هوش مصنوعی", help="Category badge on the Reel cover")
     parser.add_argument("--reel-out", default="fulloption_reel_cover.jpg", help="Output filename for the Reel cover")
+    parser.add_argument("--with-reels", action="store_true", help="Also generate & send 9:16 MP4 Reel video")
+    parser.add_argument("--audio", default="", help="Optional path to royalty-free audio file (.mp3/.wav) for Reel")
+    parser.add_argument("--category", default="", help="Filter stories by category (e.g. 'هوش مصنوعی', 'خودرو', 'موبایل')")
     parser.add_argument("--count", type=int, default=1, help="Number of stories to generate")
     parser.add_argument("--dry-run", action="store_true", help="Generate images locally without sending")
     args = parser.parse_args()
@@ -881,6 +1308,9 @@ def main():
         limit=max(args.count * 3, 10),
         seen_keys=None if args.dry_run else seen_keys,
     )
+    if args.category:
+        cat_filter = args.category.strip()
+        stories = [s for s in stories if cat_filter in s["category"]]
     if not stories:
         print("No fresh stories found.")
         return
@@ -892,10 +1322,17 @@ def main():
         build_ig_story(story, date_str, story_out)
         caption = build_ig_caption(story)
         print(f"Generated [{story['category']}] {story['title']}")
+        reel_out = os.path.join(BASE_DIR, f"fulloption_reel_{idx}.mp4")
+        if args.with_reels:
+            build_ig_reel_video(story, date_str, reel_out, audio_path=args.audio)
+            print(f"Generated Reel video: {reel_out}")
         if not args.dry_run and args.token and args.chat_id:
             r1 = send_telegram_photo(args.token, args.chat_id, post_out, f"📸 پست اینستاگرام (4:5)\n\n{caption}")
             r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
             print(f"Sent post={r1.get('ok')} story={r2.get('ok')}")
+            if args.with_reels:
+                r3 = send_telegram_video(args.token, args.chat_id, reel_out, f"🎬 ریلز آماده اینستاگرام (9:16)\n\n{caption}")
+                print(f"Sent reel={r3.get('ok')}")
             if r1.get("ok"):
                 norm_key = re.sub(r"\W+", "", story["title"])
                 if norm_key and norm_key not in seen_keys:
