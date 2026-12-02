@@ -61,10 +61,14 @@ BORDER_SUBTLE = (42, 54, 80)
 
 TECH_AUTO_FEEDS = [
     ("خودرو", "پدال", "https://www.pedal.ir/feed/"),
+    ("خودرو", "دیجیاتو خودرو", "https://digiato.com/topic/tech/car/feed"),
     ("هوش مصنوعی", "دیجیاتو", "https://digiato.com/topic/tech/artificial-intelligence/feed"),
     ("تکنولوژی و موبایل", "زومیت", "https://www.zoomit.ir/feed/"),
     ("تکنولوژی و موبایل", "دیجیاتو", "https://digiato.com/feed"),
+    ("موبایل", "ترنجی", "https://toranji.ir/feed/"),
     ("گجت و موبایل", "گجت‌نیوز", "https://gadgetnews.net/feed/"),
+    ("گجت و بازی", "ویجیاتو", "https://vigiato.net/feed"),
+    ("فین‌تک", "راه پرداخت", "https://way2pay.ir/feed/"),
     ("فناوری", "ایسنا", "https://www.isna.ir/rss?tp=5"),
 ]
 
