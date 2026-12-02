@@ -2053,6 +2053,21 @@ def send_telegram_media_group(token: str, chat_id: str, photo_paths: list[str], 
             f.close()
 
 
+def send_telegram_text(token: str, chat_id: str, text: str):
+    """Send a standalone text message (e.g. clean ready-to-copy caption)."""
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    r = requests.post(
+        url,
+        data={
+            "chat_id": chat_id,
+            "text": text[:4096],
+            "disable_web_page_preview": "true",
+        },
+        timeout=25,
+    )
+    return r.json()
+
+
 def load_seen_stories() -> list:
     if os.path.exists(SEEN_FILE):
         try:
@@ -2181,6 +2196,8 @@ def main():
             if args.with_carousel and carousel_paths:
                 r4 = send_telegram_media_group(args.token, args.chat_id, carousel_paths, f"📑 کاروسل چنداسلایدی اینستاگرام (4:5)\n\n{caption}")
                 print(f"Sent carousel={r4.get('ok')}")
+            r_cap = send_telegram_text(args.token, args.chat_id, caption)
+            print(f"Sent copyable caption={r_cap.get('ok')}")
             if r1.get("ok"):
                 norm_key = re.sub(r"\W+", "", story["title"])
                 if norm_key and norm_key not in seen_keys:
