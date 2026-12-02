@@ -680,6 +680,130 @@ def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "f
     return out_paths
 
 
+def build_daily_roundup_carousel(stories: list[dict], date_str: str, out_dir: str, prefix: str = "fulloption_roundup") -> list[str]:
+    """Build a 4:5 'Top 3 News Today' roundup carousel (cover + 3 story slides + outro)."""
+    top_stories = stories[:3]
+    if not top_stories:
+        return []
+    W, H = 1080, 1350
+    margin = 60
+    total_slides = len(top_stories) + 2
+    out_paths = []
+
+    # --- Slide 1: Roundup Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (900, 200), 320, ACCENT_GOLD, alpha=45)
+    img1 = add_glow_circle(img1, (180, 1150), 280, ACCENT_CYAN, alpha=40)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, "جمع‌بندی روز", 1, total_slides, ACCENT_GOLD)
+
+    d1.rounded_rectangle([margin, 210, W - margin, 1080], radius=32, fill=BG_CARD, outline=ACCENT_GOLD, width=3)
+    f_big = load_font("Vazirmatn-ExtraBold.ttf", 62)
+    title_lines = wrap_fa_lines("۳ خبر مهم امروز در دنیای فناوری و خودرو", f_big, W - 2 * margin - 80, d1, max_lines=3)
+    y = 320
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=f_big)
+        d1.text(((W - (lb[2] - lb[0])) // 2, y), shaped, font=f_big, fill=TEXT_WHITE)
+        y += 96
+
+    f_sub = load_font("Vazirmatn-Bold.ttf", 34)
+    sub_txt = fa(f"چکیده‌ای سریع برای اینکه از هیچ خبری جا نمونی  •  {date_str}")
+    sb = d1.textbbox((0, 0), sub_txt, font=f_sub)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 710), sub_txt, font=f_sub, fill=ACCENT_CYAN)
+
+    # Preview chips of categories
+    f_chip = load_font("Vazirmatn-Bold.ttf", 28)
+    chip_y = 830
+    for idx, st in enumerate(top_stories, start=1):
+        c_txt = fa(f"{to_fa_nums(idx)}. {st['category']} — {st['source']}")
+        cb = d1.textbbox((0, 0), c_txt, font=f_chip)
+        d1.text(((W - (cb[2] - cb[0])) // 2, chip_y), c_txt, font=f_chip, fill=TEXT_MUTED)
+        chip_y += 52
+
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=ACCENT_GOLD, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    sw_txt = fa("برای دیدن خبرها ورق بزنید  ←")
+    swb = d1.textbbox((0, 0), sw_txt, font=f_swipe)
+    d1.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slides 2..N: Each Top Story ---
+    for idx, st in enumerate(top_stories, start=1):
+        accent = category_color(st["category"])
+        img = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img, step=54, color=(18, 26, 44))
+        img = add_glow_circle(img, (920, 160), 260, accent, alpha=45)
+        d = ImageDraw.Draw(img)
+        _draw_carousel_header(img, d, st["category"], idx + 1, total_slides, accent)
+
+        hero_box = (margin, 132, W - margin, 650)
+        hero_img = st.get("hero_img") or fetch_image(st.get("img_url", ""))
+        if hero_img is not None:
+            paste_hero_cover(img, hero_img, hero_box, radius=28)
+            d.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+        else:
+            d.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+
+        d.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
+        f_t = load_font("Vazirmatn-ExtraBold.ttf", 46)
+        t_lines = wrap_fa_lines(st["title"], f_t, W - 2 * margin, d, max_lines=3)
+        ty = 716
+        for line in t_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_t)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_t, fill=TEXT_WHITE)
+            ty += 76
+
+        f_b = load_font("Vazirmatn-Regular.ttf", 32)
+        s_lines = wrap_fa_lines(st["summary"], f_b, W - 2 * margin, d, max_lines=3)
+        ty += 16
+        for line in s_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_b)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_b, fill=TEXT_MUTED)
+            ty += 52
+
+        d.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p_slide = os.path.join(out_dir, f"{prefix}_slide_{idx + 1}.jpg")
+        img.save(p_slide, quality=95)
+        out_paths.append(p_slide)
+
+    # --- Final Slide: Roundup Outro ---
+    img_end = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img_end, step=54, color=(18, 26, 44))
+    img_end = add_glow_circle(img_end, (W // 2, H // 2 - 40), 340, ACCENT_CYAN, alpha=45)
+    d_end = ImageDraw.Draw(img_end)
+    _draw_carousel_header(img_end, d_end, "جمع‌بندی روز", total_slides, total_slides, ACCENT_GOLD)
+
+    d_end.rounded_rectangle([margin, 300, W - margin, 1000], radius=32, fill=BG_CARD, outline=ACCENT_CYAN, width=3)
+    f_eh = load_font("Vazirmatn-ExtraBold.ttf", 52)
+    eh_txt = fa("کدوم خبر برات جذاب‌تر بود؟")
+    ehb = d_end.textbbox((0, 0), eh_txt, font=f_eh)
+    d_end.text(((W - (ehb[2] - ehb[0])) // 2, 410), eh_txt, font=f_eh, fill=TEXT_WHITE)
+
+    f_es = load_font("Vazirmatn-Bold.ttf", 36)
+    es_txt = fa("شماره‌اش رو توی کامنت‌ها بنویس  •  ذخیره و ارسال یادت نره")
+    esb = d_end.textbbox((0, 0), es_txt, font=f_es)
+    d_end.text(((W - (esb[2] - esb[0])) // 2, 560), es_txt, font=f_es, fill=ACCENT_GOLD)
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    hb = d_end.textbbox((0, 0), "@FULLOPTION.TECH", font=f_handle)
+    d_end.text(((W - (hb[2] - hb[0])) // 2, 760), "@FULLOPTION.TECH", font=f_handle, fill=ACCENT_CYAN)
+
+    p_end = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img_end.save(p_end, quality=95)
+    out_paths.append(p_end)
+
+    return out_paths
+
+
 def build_ig_reel_video(
     story: dict,
     date_str: str,
@@ -1079,6 +1203,130 @@ def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "f
     return out_paths
 
 
+def build_daily_roundup_carousel(stories: list[dict], date_str: str, out_dir: str, prefix: str = "fulloption_roundup") -> list[str]:
+    """Build a 4:5 'Top 3 News Today' roundup carousel (cover + 3 story slides + outro)."""
+    top_stories = stories[:3]
+    if not top_stories:
+        return []
+    W, H = 1080, 1350
+    margin = 60
+    total_slides = len(top_stories) + 2
+    out_paths = []
+
+    # --- Slide 1: Roundup Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (900, 200), 320, ACCENT_GOLD, alpha=45)
+    img1 = add_glow_circle(img1, (180, 1150), 280, ACCENT_CYAN, alpha=40)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, "جمع‌بندی روز", 1, total_slides, ACCENT_GOLD)
+
+    d1.rounded_rectangle([margin, 210, W - margin, 1080], radius=32, fill=BG_CARD, outline=ACCENT_GOLD, width=3)
+    f_big = load_font("Vazirmatn-ExtraBold.ttf", 62)
+    title_lines = wrap_fa_lines("۳ خبر مهم امروز در دنیای فناوری و خودرو", f_big, W - 2 * margin - 80, d1, max_lines=3)
+    y = 320
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=f_big)
+        d1.text(((W - (lb[2] - lb[0])) // 2, y), shaped, font=f_big, fill=TEXT_WHITE)
+        y += 96
+
+    f_sub = load_font("Vazirmatn-Bold.ttf", 34)
+    sub_txt = fa(f"چکیده‌ای سریع برای اینکه از هیچ خبری جا نمونی  •  {date_str}")
+    sb = d1.textbbox((0, 0), sub_txt, font=f_sub)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 710), sub_txt, font=f_sub, fill=ACCENT_CYAN)
+
+    # Preview chips of categories
+    f_chip = load_font("Vazirmatn-Bold.ttf", 28)
+    chip_y = 830
+    for idx, st in enumerate(top_stories, start=1):
+        c_txt = fa(f"{to_fa_nums(idx)}. {st['category']} — {st['source']}")
+        cb = d1.textbbox((0, 0), c_txt, font=f_chip)
+        d1.text(((W - (cb[2] - cb[0])) // 2, chip_y), c_txt, font=f_chip, fill=TEXT_MUTED)
+        chip_y += 52
+
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=ACCENT_GOLD, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    sw_txt = fa("برای دیدن خبرها ورق بزنید  ←")
+    swb = d1.textbbox((0, 0), sw_txt, font=f_swipe)
+    d1.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slides 2..N: Each Top Story ---
+    for idx, st in enumerate(top_stories, start=1):
+        accent = category_color(st["category"])
+        img = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img, step=54, color=(18, 26, 44))
+        img = add_glow_circle(img, (920, 160), 260, accent, alpha=45)
+        d = ImageDraw.Draw(img)
+        _draw_carousel_header(img, d, st["category"], idx + 1, total_slides, accent)
+
+        hero_box = (margin, 132, W - margin, 650)
+        hero_img = st.get("hero_img") or fetch_image(st.get("img_url", ""))
+        if hero_img is not None:
+            paste_hero_cover(img, hero_img, hero_box, radius=28)
+            d.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+        else:
+            d.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+
+        d.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
+        f_t = load_font("Vazirmatn-ExtraBold.ttf", 46)
+        t_lines = wrap_fa_lines(st["title"], f_t, W - 2 * margin, d, max_lines=3)
+        ty = 716
+        for line in t_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_t)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_t, fill=TEXT_WHITE)
+            ty += 76
+
+        f_b = load_font("Vazirmatn-Regular.ttf", 32)
+        s_lines = wrap_fa_lines(st["summary"], f_b, W - 2 * margin, d, max_lines=3)
+        ty += 16
+        for line in s_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_b)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_b, fill=TEXT_MUTED)
+            ty += 52
+
+        d.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p_slide = os.path.join(out_dir, f"{prefix}_slide_{idx + 1}.jpg")
+        img.save(p_slide, quality=95)
+        out_paths.append(p_slide)
+
+    # --- Final Slide: Roundup Outro ---
+    img_end = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img_end, step=54, color=(18, 26, 44))
+    img_end = add_glow_circle(img_end, (W // 2, H // 2 - 40), 340, ACCENT_CYAN, alpha=45)
+    d_end = ImageDraw.Draw(img_end)
+    _draw_carousel_header(img_end, d_end, "جمع‌بندی روز", total_slides, total_slides, ACCENT_GOLD)
+
+    d_end.rounded_rectangle([margin, 300, W - margin, 1000], radius=32, fill=BG_CARD, outline=ACCENT_CYAN, width=3)
+    f_eh = load_font("Vazirmatn-ExtraBold.ttf", 52)
+    eh_txt = fa("کدوم خبر برات جذاب‌تر بود؟")
+    ehb = d_end.textbbox((0, 0), eh_txt, font=f_eh)
+    d_end.text(((W - (ehb[2] - ehb[0])) // 2, 410), eh_txt, font=f_eh, fill=TEXT_WHITE)
+
+    f_es = load_font("Vazirmatn-Bold.ttf", 36)
+    es_txt = fa("شماره‌اش رو توی کامنت‌ها بنویس  •  ذخیره و ارسال یادت نره")
+    esb = d_end.textbbox((0, 0), es_txt, font=f_es)
+    d_end.text(((W - (esb[2] - esb[0])) // 2, 560), es_txt, font=f_es, fill=ACCENT_GOLD)
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    hb = d_end.textbbox((0, 0), "@FULLOPTION.TECH", font=f_handle)
+    d_end.text(((W - (hb[2] - hb[0])) // 2, 760), "@FULLOPTION.TECH", font=f_handle, fill=ACCENT_CYAN)
+
+    p_end = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img_end.save(p_end, quality=95)
+    out_paths.append(p_end)
+
+    return out_paths
+
+
 def build_ig_reel_video(
     story: dict,
     date_str: str,
@@ -1418,6 +1666,130 @@ def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "f
     p3 = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
     img3.save(p3, quality=95)
     out_paths.append(p3)
+
+    return out_paths
+
+
+def build_daily_roundup_carousel(stories: list[dict], date_str: str, out_dir: str, prefix: str = "fulloption_roundup") -> list[str]:
+    """Build a 4:5 'Top 3 News Today' roundup carousel (cover + 3 story slides + outro)."""
+    top_stories = stories[:3]
+    if not top_stories:
+        return []
+    W, H = 1080, 1350
+    margin = 60
+    total_slides = len(top_stories) + 2
+    out_paths = []
+
+    # --- Slide 1: Roundup Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (900, 200), 320, ACCENT_GOLD, alpha=45)
+    img1 = add_glow_circle(img1, (180, 1150), 280, ACCENT_CYAN, alpha=40)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, "جمع‌بندی روز", 1, total_slides, ACCENT_GOLD)
+
+    d1.rounded_rectangle([margin, 210, W - margin, 1080], radius=32, fill=BG_CARD, outline=ACCENT_GOLD, width=3)
+    f_big = load_font("Vazirmatn-ExtraBold.ttf", 62)
+    title_lines = wrap_fa_lines("۳ خبر مهم امروز در دنیای فناوری و خودرو", f_big, W - 2 * margin - 80, d1, max_lines=3)
+    y = 320
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=f_big)
+        d1.text(((W - (lb[2] - lb[0])) // 2, y), shaped, font=f_big, fill=TEXT_WHITE)
+        y += 96
+
+    f_sub = load_font("Vazirmatn-Bold.ttf", 34)
+    sub_txt = fa(f"چکیده‌ای سریع برای اینکه از هیچ خبری جا نمونی  •  {date_str}")
+    sb = d1.textbbox((0, 0), sub_txt, font=f_sub)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 710), sub_txt, font=f_sub, fill=ACCENT_CYAN)
+
+    # Preview chips of categories
+    f_chip = load_font("Vazirmatn-Bold.ttf", 28)
+    chip_y = 830
+    for idx, st in enumerate(top_stories, start=1):
+        c_txt = fa(f"{to_fa_nums(idx)}. {st['category']} — {st['source']}")
+        cb = d1.textbbox((0, 0), c_txt, font=f_chip)
+        d1.text(((W - (cb[2] - cb[0])) // 2, chip_y), c_txt, font=f_chip, fill=TEXT_MUTED)
+        chip_y += 52
+
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=ACCENT_GOLD, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    sw_txt = fa("برای دیدن خبرها ورق بزنید  ←")
+    swb = d1.textbbox((0, 0), sw_txt, font=f_swipe)
+    d1.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slides 2..N: Each Top Story ---
+    for idx, st in enumerate(top_stories, start=1):
+        accent = category_color(st["category"])
+        img = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img, step=54, color=(18, 26, 44))
+        img = add_glow_circle(img, (920, 160), 260, accent, alpha=45)
+        d = ImageDraw.Draw(img)
+        _draw_carousel_header(img, d, st["category"], idx + 1, total_slides, accent)
+
+        hero_box = (margin, 132, W - margin, 650)
+        hero_img = st.get("hero_img") or fetch_image(st.get("img_url", ""))
+        if hero_img is not None:
+            paste_hero_cover(img, hero_img, hero_box, radius=28)
+            d.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+        else:
+            d.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+
+        d.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
+        f_t = load_font("Vazirmatn-ExtraBold.ttf", 46)
+        t_lines = wrap_fa_lines(st["title"], f_t, W - 2 * margin, d, max_lines=3)
+        ty = 716
+        for line in t_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_t)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_t, fill=TEXT_WHITE)
+            ty += 76
+
+        f_b = load_font("Vazirmatn-Regular.ttf", 32)
+        s_lines = wrap_fa_lines(st["summary"], f_b, W - 2 * margin, d, max_lines=3)
+        ty += 16
+        for line in s_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_b)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_b, fill=TEXT_MUTED)
+            ty += 52
+
+        d.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p_slide = os.path.join(out_dir, f"{prefix}_slide_{idx + 1}.jpg")
+        img.save(p_slide, quality=95)
+        out_paths.append(p_slide)
+
+    # --- Final Slide: Roundup Outro ---
+    img_end = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img_end, step=54, color=(18, 26, 44))
+    img_end = add_glow_circle(img_end, (W // 2, H // 2 - 40), 340, ACCENT_CYAN, alpha=45)
+    d_end = ImageDraw.Draw(img_end)
+    _draw_carousel_header(img_end, d_end, "جمع‌بندی روز", total_slides, total_slides, ACCENT_GOLD)
+
+    d_end.rounded_rectangle([margin, 300, W - margin, 1000], radius=32, fill=BG_CARD, outline=ACCENT_CYAN, width=3)
+    f_eh = load_font("Vazirmatn-ExtraBold.ttf", 52)
+    eh_txt = fa("کدوم خبر برات جذاب‌تر بود؟")
+    ehb = d_end.textbbox((0, 0), eh_txt, font=f_eh)
+    d_end.text(((W - (ehb[2] - ehb[0])) // 2, 410), eh_txt, font=f_eh, fill=TEXT_WHITE)
+
+    f_es = load_font("Vazirmatn-Bold.ttf", 36)
+    es_txt = fa("شماره‌اش رو توی کامنت‌ها بنویس  •  ذخیره و ارسال یادت نره")
+    esb = d_end.textbbox((0, 0), es_txt, font=f_es)
+    d_end.text(((W - (esb[2] - esb[0])) // 2, 560), es_txt, font=f_es, fill=ACCENT_GOLD)
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    hb = d_end.textbbox((0, 0), "@FULLOPTION.TECH", font=f_handle)
+    d_end.text(((W - (hb[2] - hb[0])) // 2, 760), "@FULLOPTION.TECH", font=f_handle, fill=ACCENT_CYAN)
+
+    p_end = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img_end.save(p_end, quality=95)
+    out_paths.append(p_end)
 
     return out_paths
 
@@ -1803,6 +2175,130 @@ def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "f
     return out_paths
 
 
+def build_daily_roundup_carousel(stories: list[dict], date_str: str, out_dir: str, prefix: str = "fulloption_roundup") -> list[str]:
+    """Build a 4:5 'Top 3 News Today' roundup carousel (cover + 3 story slides + outro)."""
+    top_stories = stories[:3]
+    if not top_stories:
+        return []
+    W, H = 1080, 1350
+    margin = 60
+    total_slides = len(top_stories) + 2
+    out_paths = []
+
+    # --- Slide 1: Roundup Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (900, 200), 320, ACCENT_GOLD, alpha=45)
+    img1 = add_glow_circle(img1, (180, 1150), 280, ACCENT_CYAN, alpha=40)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, "جمع‌بندی روز", 1, total_slides, ACCENT_GOLD)
+
+    d1.rounded_rectangle([margin, 210, W - margin, 1080], radius=32, fill=BG_CARD, outline=ACCENT_GOLD, width=3)
+    f_big = load_font("Vazirmatn-ExtraBold.ttf", 62)
+    title_lines = wrap_fa_lines("۳ خبر مهم امروز در دنیای فناوری و خودرو", f_big, W - 2 * margin - 80, d1, max_lines=3)
+    y = 320
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=f_big)
+        d1.text(((W - (lb[2] - lb[0])) // 2, y), shaped, font=f_big, fill=TEXT_WHITE)
+        y += 96
+
+    f_sub = load_font("Vazirmatn-Bold.ttf", 34)
+    sub_txt = fa(f"چکیده‌ای سریع برای اینکه از هیچ خبری جا نمونی  •  {date_str}")
+    sb = d1.textbbox((0, 0), sub_txt, font=f_sub)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 710), sub_txt, font=f_sub, fill=ACCENT_CYAN)
+
+    # Preview chips of categories
+    f_chip = load_font("Vazirmatn-Bold.ttf", 28)
+    chip_y = 830
+    for idx, st in enumerate(top_stories, start=1):
+        c_txt = fa(f"{to_fa_nums(idx)}. {st['category']} — {st['source']}")
+        cb = d1.textbbox((0, 0), c_txt, font=f_chip)
+        d1.text(((W - (cb[2] - cb[0])) // 2, chip_y), c_txt, font=f_chip, fill=TEXT_MUTED)
+        chip_y += 52
+
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=ACCENT_GOLD, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    sw_txt = fa("برای دیدن خبرها ورق بزنید  ←")
+    swb = d1.textbbox((0, 0), sw_txt, font=f_swipe)
+    d1.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slides 2..N: Each Top Story ---
+    for idx, st in enumerate(top_stories, start=1):
+        accent = category_color(st["category"])
+        img = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img, step=54, color=(18, 26, 44))
+        img = add_glow_circle(img, (920, 160), 260, accent, alpha=45)
+        d = ImageDraw.Draw(img)
+        _draw_carousel_header(img, d, st["category"], idx + 1, total_slides, accent)
+
+        hero_box = (margin, 132, W - margin, 650)
+        hero_img = st.get("hero_img") or fetch_image(st.get("img_url", ""))
+        if hero_img is not None:
+            paste_hero_cover(img, hero_img, hero_box, radius=28)
+            d.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+        else:
+            d.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+
+        d.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
+        f_t = load_font("Vazirmatn-ExtraBold.ttf", 46)
+        t_lines = wrap_fa_lines(st["title"], f_t, W - 2 * margin, d, max_lines=3)
+        ty = 716
+        for line in t_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_t)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_t, fill=TEXT_WHITE)
+            ty += 76
+
+        f_b = load_font("Vazirmatn-Regular.ttf", 32)
+        s_lines = wrap_fa_lines(st["summary"], f_b, W - 2 * margin, d, max_lines=3)
+        ty += 16
+        for line in s_lines:
+            shaped = fa(line)
+            lb = d.textbbox((0, 0), shaped, font=f_b)
+            d.text((W - margin - (lb[2] - lb[0]), ty), shaped, font=f_b, fill=TEXT_MUTED)
+            ty += 52
+
+        d.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d.text(((W - (swb[2] - swb[0])) // 2, 1218), sw_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p_slide = os.path.join(out_dir, f"{prefix}_slide_{idx + 1}.jpg")
+        img.save(p_slide, quality=95)
+        out_paths.append(p_slide)
+
+    # --- Final Slide: Roundup Outro ---
+    img_end = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img_end, step=54, color=(18, 26, 44))
+    img_end = add_glow_circle(img_end, (W // 2, H // 2 - 40), 340, ACCENT_CYAN, alpha=45)
+    d_end = ImageDraw.Draw(img_end)
+    _draw_carousel_header(img_end, d_end, "جمع‌بندی روز", total_slides, total_slides, ACCENT_GOLD)
+
+    d_end.rounded_rectangle([margin, 300, W - margin, 1000], radius=32, fill=BG_CARD, outline=ACCENT_CYAN, width=3)
+    f_eh = load_font("Vazirmatn-ExtraBold.ttf", 52)
+    eh_txt = fa("کدوم خبر برات جذاب‌تر بود؟")
+    ehb = d_end.textbbox((0, 0), eh_txt, font=f_eh)
+    d_end.text(((W - (ehb[2] - ehb[0])) // 2, 410), eh_txt, font=f_eh, fill=TEXT_WHITE)
+
+    f_es = load_font("Vazirmatn-Bold.ttf", 36)
+    es_txt = fa("شماره‌اش رو توی کامنت‌ها بنویس  •  ذخیره و ارسال یادت نره")
+    esb = d_end.textbbox((0, 0), es_txt, font=f_es)
+    d_end.text(((W - (esb[2] - esb[0])) // 2, 560), es_txt, font=f_es, fill=ACCENT_GOLD)
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    hb = d_end.textbbox((0, 0), "@FULLOPTION.TECH", font=f_handle)
+    d_end.text(((W - (hb[2] - hb[0])) // 2, 760), "@FULLOPTION.TECH", font=f_handle, fill=ACCENT_CYAN)
+
+    p_end = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img_end.save(p_end, quality=95)
+    out_paths.append(p_end)
+
+    return out_paths
+
+
 def build_ig_reel_video(
     story: dict,
     date_str: str,
@@ -2010,6 +2506,17 @@ def build_ig_caption(story: dict) -> str:
     )
 
 
+def build_story_caption(story: dict, max_chars: int = 120) -> str:
+    """Build a short Story-ready caption strictly within 120 characters."""
+    title = (story.get("title") or "").strip()
+    tag = "#فول_آپشن"
+    prefix = "⚡ "
+    budget = max_chars - len(prefix) - len(tag) - 1
+    if len(title) > budget:
+        title = title[: max(budget - 1, 10)].rstrip() + "…"
+    return f"{prefix}{title} {tag}"[:max_chars]
+
+
 def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str = ""):
     url = f"https://api.telegram.org/bot{token}/sendPhoto"
     with open(photo_path, "rb") as f:
@@ -2110,6 +2617,7 @@ def main():
     parser.add_argument("--reel-out", default="fulloption_reel_cover.jpg", help="Output filename for the Reel cover")
     parser.add_argument("--with-reels", action="store_true", help="Also generate & send 9:16 MP4 Reel video")
     parser.add_argument("--with-carousel", action="store_true", help="Also generate & send 4:5 multi-slide Carousel")
+    parser.add_argument("--with-roundup", action="store_true", help="Also generate & send 'Top 3 News Today' roundup Carousel")
     parser.add_argument("--with-global", action="store_true", help="Also fetch & translate stories from GLOBAL_FEEDS")
     parser.add_argument(
         "--audio",
@@ -2198,6 +2706,8 @@ def main():
                 print(f"Sent carousel={r4.get('ok')}")
             r_cap = send_telegram_text(args.token, args.chat_id, caption)
             print(f"Sent copyable caption={r_cap.get('ok')}")
+            story_cap = build_story_caption(story, max_chars=120)
+            send_telegram_text(args.token, args.chat_id, f"📱 کپشن کوتاه استوری (حداکثر ۱۲۰ کاراکتر):\n{story_cap}")
             if r1.get("ok"):
                 norm_key = re.sub(r"\W+", "", story["title"])
                 if norm_key and norm_key not in seen_keys:
@@ -2205,6 +2715,20 @@ def main():
 
     if not args.dry_run:
         save_seen_stories(seen_keys)
+
+    if args.with_roundup and len(stories) >= 2:
+        roundup_paths = build_daily_roundup_carousel(stories, date_str, BASE_DIR)
+        print(f"Generated daily roundup carousel ({len(roundup_paths)} slides)")
+        if not args.dry_run and args.token and args.chat_id and roundup_paths:
+            roundup_cap = (
+                f"📰 ۳ خبر مهم امروز در دنیای فناوری و خودرو ({date_str})\n\n"
+                "کدوم خبر براتون جذاب‌تر بود؟ شماره‌اش رو توی کامنت بنویسید!\n\n"
+                "🆔 @fulloption.tech\n"
+                "#فول_آپشن #تکنولوژی #خودرو #هوش_مصنوعی #موبایل"
+            )
+            r_ru = send_telegram_media_group(args.token, args.chat_id, roundup_paths, roundup_cap)
+            print(f"Sent roundup carousel={r_ru.get('ok')}")
+            send_telegram_text(args.token, args.chat_id, roundup_cap)
 
 
 if __name__ == "__main__":
