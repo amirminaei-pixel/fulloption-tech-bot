@@ -68,7 +68,7 @@ jobs:
           INPUT_CATEGORY: ${{ github.event.inputs.category }}
         run: |
           COUNT="${INPUT_COUNT:-2}"
-          ARGS=(--count "$COUNT")
+          ARGS=(--count "$COUNT" --with-reels)
           if [ "$INPUT_SEND_REEL" = "true" ]; then
             ARGS+=(--reel-cover)
             if [ -n "$INPUT_REEL_TITLE" ]; then
