@@ -1924,7 +1924,7 @@ def generate_ai_caption(story: dict) -> str | None:
             "1. با یک قلاب (Hook) و ایموجی مرتبط شروع شود.\n"
             "2. خلاصه خبر را روان و خواندنی در ۲ تا ۳ خط توضیح دهد.\n"
             "3. یک سوال کوتاه برای افزایش کامنت بپرسد.\n"
-            "4. در انتها منبع، آیدی @fulloption.tech و ۵ تا ۷ هشتگ فارسی مرتبط اضافه کند.\n"
+            "4. در انتها منبع، آیدی @fulloption.tech و دقیقاً ۵ هشتگ فارسی مرتبط اضافه کند (نه بیشتر).\n"
             "حداکثر ۹۰۰ کاراکتر باشد."
         )
         interaction = client.interactions.create(
@@ -1991,9 +1991,9 @@ def build_ig_caption(story: dict) -> str:
 
     cat = story["category"]
     if "خودرو" in cat:
-        extra_tags = "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو #ماشین_باز"
+        extra_tags = "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو"
     elif "موبایل" in cat or "گجت" in cat:
-        extra_tags = "#موبایل #گوشی #آیفون #سامسونگ #شیائومی"
+        extra_tags = "#موبایل #گوشی #آیفون #سامسونگ"
     elif "هوش" in cat:
         extra_tags = "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری"
     else:
@@ -2006,7 +2006,7 @@ def build_ig_caption(story: dict) -> str:
         f"🔖 برای دوستات بفرست و ذخیره کن تا گم نشه.\n\n"
         f"📌 منبع: {story['source']}\n"
         f"🆔 @fulloption.tech\n\n"
-        f"#فول_آپشن #فول_اپشن {extra_tags}"
+        f"#فول_آپشن {extra_tags}"
     )
 
 
