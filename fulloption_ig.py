@@ -420,6 +420,174 @@ def build_profile_logo(out_path: str):
     return out_path
 
 
+def _split_key_points(summary: str, max_points: int = 3) -> list[str]:
+    """Split summary text into concise key points for carousel slides."""
+    raw = (summary or "").strip()
+    if not raw:
+        return []
+    parts = [p.strip(" .،؛") for p in re.split(r"[.!؟\n]+|،\s+(?=[آ-ی])", raw) if p.strip(" .،؛")]
+    if len(parts) <= 1:
+        return [raw]
+    return parts[:max_points]
+
+
+def _draw_carousel_header(img: Image.Image, draw: ImageDraw.ImageDraw, category: str, slide_num: int, total_slides: int, accent: tuple):
+    W = img.width
+    margin = 60
+    has_logo = paste_mini_logo(img, (margin, 44), size=58)
+    font_brand_sm = load_font("Vazirmatn-Bold.ttf", 30)
+    handle_x = margin + (74 if has_logo else 0)
+    draw.text((handle_x, 54), "@FULLOPTION.TECH", font=font_brand_sm, fill=ACCENT_CYAN)
+
+    font_cat = load_font("Vazirmatn-Bold.ttf", 28)
+    badge_txt = fa(f"{category}  •  {to_fa_nums(slide_num)}/{to_fa_nums(total_slides)}")
+    c_box = draw.textbbox((0, 0), badge_txt, font=font_cat)
+    cw = c_box[2] - c_box[0]
+    pill_w = cw + 56
+    pill_h = 56
+    px = W - margin - pill_w
+    py = 44
+    draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=28, fill=(24, 34, 56), outline=accent, width=3)
+    draw.text((px + 28, py + 8), badge_txt, font=font_cat, fill=accent)
+
+
+def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "fulloption_carousel_1") -> list[str]:
+    """Build 1080x1350 (4:5) multi-slide Instagram carousel (cover + key points + outro)."""
+    W, H = 1080, 1350
+    margin = 60
+    accent = category_color(story["category"])
+    points = _split_key_points(story.get("summary", ""), max_points=3)
+    total_slides = 3 if points else 2
+    out_paths = []
+
+    # --- Slide 1: Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (920, 160), 280, accent, alpha=45)
+    img1 = add_glow_circle(img1, (160, 1200), 260, ACCENT_CYAN, alpha=35)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, story["category"], 1, total_slides, accent)
+
+    hero_box = (margin, 132, W - margin, 710)
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        paste_hero_cover(img1, hero_img, hero_box, radius=28)
+        d1.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+    else:
+        d1.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+        f_mid = load_font("Vazirmatn-ExtraBold.ttf", 64)
+        mid_txt = fa("فول‌آپشن")
+        mb = d1.textbbox((0, 0), mid_txt, font=f_mid)
+        d1.text(((W - (mb[2] - mb[0])) // 2, 375), mid_txt, font=f_mid, fill=(45, 58, 86))
+
+    d1.rounded_rectangle([W - margin - 140, 748, W - margin, 758], radius=5, fill=accent)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 50)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, d1, max_lines=3)
+    y = 782
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=font_title)
+        d1.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 82
+
+    # Swipe CTA bar
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=accent, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    swipe_txt = fa("برای دیدن نکات کلیدی ورق بزنید  ←")
+    sb = d1.textbbox((0, 0), swipe_txt, font=f_swipe)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slide 2: Key Points ---
+    if points:
+        img2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img2, step=54, color=(18, 26, 44))
+        img2 = add_glow_circle(img2, (160, 220), 260, accent, alpha=40)
+        img2 = add_glow_circle(img2, (920, 1140), 260, ACCENT_CYAN, alpha=35)
+        d2 = ImageDraw.Draw(img2)
+        _draw_carousel_header(img2, d2, story["category"], 2, total_slides, accent)
+
+        f_sec = load_font("Vazirmatn-ExtraBold.ttf", 44)
+        sec_txt = fa("نکات کلیدی این خبر")
+        sec_b = d2.textbbox((0, 0), sec_txt, font=f_sec)
+        d2.text((W - margin - (sec_b[2] - sec_b[0]), 148), sec_txt, font=f_sec, fill=TEXT_WHITE)
+        d2.rounded_rectangle([W - margin - 140, 226, W - margin, 234], radius=4, fill=accent)
+
+        f_pt = load_font("Vazirmatn-Regular.ttf", 34)
+        f_num = load_font("Vazirmatn-ExtraBold.ttf", 36)
+        card_y = 276
+        card_h = 260
+        for i, pt in enumerate(points, start=1):
+            d2.rounded_rectangle([margin, card_y, W - margin, card_y + card_h], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+            # Number badge on right
+            bx1, by1 = W - margin - 86, card_y + 28
+            d2.rounded_rectangle([bx1, by1, bx1 + 58, by1 + 58], radius=16, fill=accent)
+            num_txt = to_fa_nums(i)
+            nb = d2.textbbox((0, 0), num_txt, font=f_num)
+            d2.text((bx1 + (58 - (nb[2] - nb[0])) // 2, by1 + 4), num_txt, font=f_num, fill=BG_DARK)
+
+            pt_lines = wrap_fa_lines(pt, f_pt, W - 2 * margin - 130, d2, max_lines=3)
+            py = card_y + 30
+            for line in pt_lines:
+                shaped = fa(line)
+                lb = d2.textbbox((0, 0), shaped, font=f_pt)
+                d2.text((W - margin - 110 - (lb[2] - lb[0]), py), shaped, font=f_pt, fill=TEXT_WHITE)
+                py += 58
+            card_y += card_h + 28
+
+        d2.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d2.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p2 = os.path.join(out_dir, f"{prefix}_slide_2.jpg")
+        img2.save(p2, quality=95)
+        out_paths.append(p2)
+
+    # --- Final Slide: Outro / CTA ---
+    img3 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img3, step=54, color=(18, 26, 44))
+    img3 = add_glow_circle(img3, (W // 2, H // 2 - 60), 360, accent, alpha=45)
+    d3 = ImageDraw.Draw(img3)
+    _draw_carousel_header(img3, d3, story["category"], total_slides, total_slides, accent)
+
+    d3.rounded_rectangle([margin, 280, W - margin, 1020], radius=32, fill=BG_CARD, outline=accent, width=3)
+    f_outro_h = load_font("Vazirmatn-ExtraBold.ttf", 54)
+    oh_txt = fa("فول‌آپشن | دنیای فناوری و خودرو")
+    oh_b = d3.textbbox((0, 0), oh_txt, font=f_outro_h)
+    d3.text(((W - (oh_b[2] - oh_b[0])) // 2, 370), oh_txt, font=f_outro_h, fill=TEXT_WHITE)
+
+    f_outro_sub = load_font("Vazirmatn-Bold.ttf", 36)
+    cta_items = [
+        "این پست رو ذخیره کن تا گمش نکنی",
+        "برای دوستای تکنولوژی‌بازت بفرست",
+        "نظرت رو توی کامنت‌ها برامون بنویس",
+    ]
+    cy = 510
+    for item in cta_items:
+        it_txt = fa(f"•  {item}")
+        ib = d3.textbbox((0, 0), it_txt, font=f_outro_sub)
+        d3.text(((W - (ib[2] - ib[0])) // 2, cy), it_txt, font=f_outro_sub, fill=ACCENT_GOLD)
+        cy += 92
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    h_txt = "@FULLOPTION.TECH"
+    hb = d3.textbbox((0, 0), h_txt, font=f_handle)
+    d3.text(((W - (hb[2] - hb[0])) // 2, 860), h_txt, font=f_handle, fill=ACCENT_CYAN)
+
+    f_date = load_font("Vazirmatn-Regular.ttf", 26)
+    d_txt = fa(f"منبع: {story['source']}  |  {date_str}")
+    db = d3.textbbox((0, 0), d_txt, font=f_date)
+    d3.text(((W - (db[2] - db[0])) // 2, 1215), d_txt, font=f_date, fill=TEXT_MUTED)
+
+    p3 = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img3.save(p3, quality=95)
+    out_paths.append(p3)
+
+    return out_paths
+
+
 def build_ig_reel_video(
     story: dict,
     date_str: str,
@@ -651,6 +819,174 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
     return out_path
 
 
+def _split_key_points(summary: str, max_points: int = 3) -> list[str]:
+    """Split summary text into concise key points for carousel slides."""
+    raw = (summary or "").strip()
+    if not raw:
+        return []
+    parts = [p.strip(" .،؛") for p in re.split(r"[.!؟\n]+|،\s+(?=[آ-ی])", raw) if p.strip(" .،؛")]
+    if len(parts) <= 1:
+        return [raw]
+    return parts[:max_points]
+
+
+def _draw_carousel_header(img: Image.Image, draw: ImageDraw.ImageDraw, category: str, slide_num: int, total_slides: int, accent: tuple):
+    W = img.width
+    margin = 60
+    has_logo = paste_mini_logo(img, (margin, 44), size=58)
+    font_brand_sm = load_font("Vazirmatn-Bold.ttf", 30)
+    handle_x = margin + (74 if has_logo else 0)
+    draw.text((handle_x, 54), "@FULLOPTION.TECH", font=font_brand_sm, fill=ACCENT_CYAN)
+
+    font_cat = load_font("Vazirmatn-Bold.ttf", 28)
+    badge_txt = fa(f"{category}  •  {to_fa_nums(slide_num)}/{to_fa_nums(total_slides)}")
+    c_box = draw.textbbox((0, 0), badge_txt, font=font_cat)
+    cw = c_box[2] - c_box[0]
+    pill_w = cw + 56
+    pill_h = 56
+    px = W - margin - pill_w
+    py = 44
+    draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=28, fill=(24, 34, 56), outline=accent, width=3)
+    draw.text((px + 28, py + 8), badge_txt, font=font_cat, fill=accent)
+
+
+def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "fulloption_carousel_1") -> list[str]:
+    """Build 1080x1350 (4:5) multi-slide Instagram carousel (cover + key points + outro)."""
+    W, H = 1080, 1350
+    margin = 60
+    accent = category_color(story["category"])
+    points = _split_key_points(story.get("summary", ""), max_points=3)
+    total_slides = 3 if points else 2
+    out_paths = []
+
+    # --- Slide 1: Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (920, 160), 280, accent, alpha=45)
+    img1 = add_glow_circle(img1, (160, 1200), 260, ACCENT_CYAN, alpha=35)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, story["category"], 1, total_slides, accent)
+
+    hero_box = (margin, 132, W - margin, 710)
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        paste_hero_cover(img1, hero_img, hero_box, radius=28)
+        d1.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+    else:
+        d1.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+        f_mid = load_font("Vazirmatn-ExtraBold.ttf", 64)
+        mid_txt = fa("فول‌آپشن")
+        mb = d1.textbbox((0, 0), mid_txt, font=f_mid)
+        d1.text(((W - (mb[2] - mb[0])) // 2, 375), mid_txt, font=f_mid, fill=(45, 58, 86))
+
+    d1.rounded_rectangle([W - margin - 140, 748, W - margin, 758], radius=5, fill=accent)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 50)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, d1, max_lines=3)
+    y = 782
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=font_title)
+        d1.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 82
+
+    # Swipe CTA bar
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=accent, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    swipe_txt = fa("برای دیدن نکات کلیدی ورق بزنید  ←")
+    sb = d1.textbbox((0, 0), swipe_txt, font=f_swipe)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slide 2: Key Points ---
+    if points:
+        img2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img2, step=54, color=(18, 26, 44))
+        img2 = add_glow_circle(img2, (160, 220), 260, accent, alpha=40)
+        img2 = add_glow_circle(img2, (920, 1140), 260, ACCENT_CYAN, alpha=35)
+        d2 = ImageDraw.Draw(img2)
+        _draw_carousel_header(img2, d2, story["category"], 2, total_slides, accent)
+
+        f_sec = load_font("Vazirmatn-ExtraBold.ttf", 44)
+        sec_txt = fa("نکات کلیدی این خبر")
+        sec_b = d2.textbbox((0, 0), sec_txt, font=f_sec)
+        d2.text((W - margin - (sec_b[2] - sec_b[0]), 148), sec_txt, font=f_sec, fill=TEXT_WHITE)
+        d2.rounded_rectangle([W - margin - 140, 226, W - margin, 234], radius=4, fill=accent)
+
+        f_pt = load_font("Vazirmatn-Regular.ttf", 34)
+        f_num = load_font("Vazirmatn-ExtraBold.ttf", 36)
+        card_y = 276
+        card_h = 260
+        for i, pt in enumerate(points, start=1):
+            d2.rounded_rectangle([margin, card_y, W - margin, card_y + card_h], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+            # Number badge on right
+            bx1, by1 = W - margin - 86, card_y + 28
+            d2.rounded_rectangle([bx1, by1, bx1 + 58, by1 + 58], radius=16, fill=accent)
+            num_txt = to_fa_nums(i)
+            nb = d2.textbbox((0, 0), num_txt, font=f_num)
+            d2.text((bx1 + (58 - (nb[2] - nb[0])) // 2, by1 + 4), num_txt, font=f_num, fill=BG_DARK)
+
+            pt_lines = wrap_fa_lines(pt, f_pt, W - 2 * margin - 130, d2, max_lines=3)
+            py = card_y + 30
+            for line in pt_lines:
+                shaped = fa(line)
+                lb = d2.textbbox((0, 0), shaped, font=f_pt)
+                d2.text((W - margin - 110 - (lb[2] - lb[0]), py), shaped, font=f_pt, fill=TEXT_WHITE)
+                py += 58
+            card_y += card_h + 28
+
+        d2.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d2.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p2 = os.path.join(out_dir, f"{prefix}_slide_2.jpg")
+        img2.save(p2, quality=95)
+        out_paths.append(p2)
+
+    # --- Final Slide: Outro / CTA ---
+    img3 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img3, step=54, color=(18, 26, 44))
+    img3 = add_glow_circle(img3, (W // 2, H // 2 - 60), 360, accent, alpha=45)
+    d3 = ImageDraw.Draw(img3)
+    _draw_carousel_header(img3, d3, story["category"], total_slides, total_slides, accent)
+
+    d3.rounded_rectangle([margin, 280, W - margin, 1020], radius=32, fill=BG_CARD, outline=accent, width=3)
+    f_outro_h = load_font("Vazirmatn-ExtraBold.ttf", 54)
+    oh_txt = fa("فول‌آپشن | دنیای فناوری و خودرو")
+    oh_b = d3.textbbox((0, 0), oh_txt, font=f_outro_h)
+    d3.text(((W - (oh_b[2] - oh_b[0])) // 2, 370), oh_txt, font=f_outro_h, fill=TEXT_WHITE)
+
+    f_outro_sub = load_font("Vazirmatn-Bold.ttf", 36)
+    cta_items = [
+        "این پست رو ذخیره کن تا گمش نکنی",
+        "برای دوستای تکنولوژی‌بازت بفرست",
+        "نظرت رو توی کامنت‌ها برامون بنویس",
+    ]
+    cy = 510
+    for item in cta_items:
+        it_txt = fa(f"•  {item}")
+        ib = d3.textbbox((0, 0), it_txt, font=f_outro_sub)
+        d3.text(((W - (ib[2] - ib[0])) // 2, cy), it_txt, font=f_outro_sub, fill=ACCENT_GOLD)
+        cy += 92
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    h_txt = "@FULLOPTION.TECH"
+    hb = d3.textbbox((0, 0), h_txt, font=f_handle)
+    d3.text(((W - (hb[2] - hb[0])) // 2, 860), h_txt, font=f_handle, fill=ACCENT_CYAN)
+
+    f_date = load_font("Vazirmatn-Regular.ttf", 26)
+    d_txt = fa(f"منبع: {story['source']}  |  {date_str}")
+    db = d3.textbbox((0, 0), d_txt, font=f_date)
+    d3.text(((W - (db[2] - db[0])) // 2, 1215), d_txt, font=f_date, fill=TEXT_MUTED)
+
+    p3 = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img3.save(p3, quality=95)
+    out_paths.append(p3)
+
+    return out_paths
+
+
 def build_ig_reel_video(
     story: dict,
     date_str: str,
@@ -824,6 +1160,174 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
 
     img.save(out_path, quality=95)
     return out_path
+
+
+def _split_key_points(summary: str, max_points: int = 3) -> list[str]:
+    """Split summary text into concise key points for carousel slides."""
+    raw = (summary or "").strip()
+    if not raw:
+        return []
+    parts = [p.strip(" .،؛") for p in re.split(r"[.!؟\n]+|،\s+(?=[آ-ی])", raw) if p.strip(" .،؛")]
+    if len(parts) <= 1:
+        return [raw]
+    return parts[:max_points]
+
+
+def _draw_carousel_header(img: Image.Image, draw: ImageDraw.ImageDraw, category: str, slide_num: int, total_slides: int, accent: tuple):
+    W = img.width
+    margin = 60
+    has_logo = paste_mini_logo(img, (margin, 44), size=58)
+    font_brand_sm = load_font("Vazirmatn-Bold.ttf", 30)
+    handle_x = margin + (74 if has_logo else 0)
+    draw.text((handle_x, 54), "@FULLOPTION.TECH", font=font_brand_sm, fill=ACCENT_CYAN)
+
+    font_cat = load_font("Vazirmatn-Bold.ttf", 28)
+    badge_txt = fa(f"{category}  •  {to_fa_nums(slide_num)}/{to_fa_nums(total_slides)}")
+    c_box = draw.textbbox((0, 0), badge_txt, font=font_cat)
+    cw = c_box[2] - c_box[0]
+    pill_w = cw + 56
+    pill_h = 56
+    px = W - margin - pill_w
+    py = 44
+    draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=28, fill=(24, 34, 56), outline=accent, width=3)
+    draw.text((px + 28, py + 8), badge_txt, font=font_cat, fill=accent)
+
+
+def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "fulloption_carousel_1") -> list[str]:
+    """Build 1080x1350 (4:5) multi-slide Instagram carousel (cover + key points + outro)."""
+    W, H = 1080, 1350
+    margin = 60
+    accent = category_color(story["category"])
+    points = _split_key_points(story.get("summary", ""), max_points=3)
+    total_slides = 3 if points else 2
+    out_paths = []
+
+    # --- Slide 1: Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (920, 160), 280, accent, alpha=45)
+    img1 = add_glow_circle(img1, (160, 1200), 260, ACCENT_CYAN, alpha=35)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, story["category"], 1, total_slides, accent)
+
+    hero_box = (margin, 132, W - margin, 710)
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        paste_hero_cover(img1, hero_img, hero_box, radius=28)
+        d1.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+    else:
+        d1.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+        f_mid = load_font("Vazirmatn-ExtraBold.ttf", 64)
+        mid_txt = fa("فول‌آپشن")
+        mb = d1.textbbox((0, 0), mid_txt, font=f_mid)
+        d1.text(((W - (mb[2] - mb[0])) // 2, 375), mid_txt, font=f_mid, fill=(45, 58, 86))
+
+    d1.rounded_rectangle([W - margin - 140, 748, W - margin, 758], radius=5, fill=accent)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 50)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, d1, max_lines=3)
+    y = 782
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=font_title)
+        d1.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 82
+
+    # Swipe CTA bar
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=accent, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    swipe_txt = fa("برای دیدن نکات کلیدی ورق بزنید  ←")
+    sb = d1.textbbox((0, 0), swipe_txt, font=f_swipe)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slide 2: Key Points ---
+    if points:
+        img2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img2, step=54, color=(18, 26, 44))
+        img2 = add_glow_circle(img2, (160, 220), 260, accent, alpha=40)
+        img2 = add_glow_circle(img2, (920, 1140), 260, ACCENT_CYAN, alpha=35)
+        d2 = ImageDraw.Draw(img2)
+        _draw_carousel_header(img2, d2, story["category"], 2, total_slides, accent)
+
+        f_sec = load_font("Vazirmatn-ExtraBold.ttf", 44)
+        sec_txt = fa("نکات کلیدی این خبر")
+        sec_b = d2.textbbox((0, 0), sec_txt, font=f_sec)
+        d2.text((W - margin - (sec_b[2] - sec_b[0]), 148), sec_txt, font=f_sec, fill=TEXT_WHITE)
+        d2.rounded_rectangle([W - margin - 140, 226, W - margin, 234], radius=4, fill=accent)
+
+        f_pt = load_font("Vazirmatn-Regular.ttf", 34)
+        f_num = load_font("Vazirmatn-ExtraBold.ttf", 36)
+        card_y = 276
+        card_h = 260
+        for i, pt in enumerate(points, start=1):
+            d2.rounded_rectangle([margin, card_y, W - margin, card_y + card_h], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+            # Number badge on right
+            bx1, by1 = W - margin - 86, card_y + 28
+            d2.rounded_rectangle([bx1, by1, bx1 + 58, by1 + 58], radius=16, fill=accent)
+            num_txt = to_fa_nums(i)
+            nb = d2.textbbox((0, 0), num_txt, font=f_num)
+            d2.text((bx1 + (58 - (nb[2] - nb[0])) // 2, by1 + 4), num_txt, font=f_num, fill=BG_DARK)
+
+            pt_lines = wrap_fa_lines(pt, f_pt, W - 2 * margin - 130, d2, max_lines=3)
+            py = card_y + 30
+            for line in pt_lines:
+                shaped = fa(line)
+                lb = d2.textbbox((0, 0), shaped, font=f_pt)
+                d2.text((W - margin - 110 - (lb[2] - lb[0]), py), shaped, font=f_pt, fill=TEXT_WHITE)
+                py += 58
+            card_y += card_h + 28
+
+        d2.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d2.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p2 = os.path.join(out_dir, f"{prefix}_slide_2.jpg")
+        img2.save(p2, quality=95)
+        out_paths.append(p2)
+
+    # --- Final Slide: Outro / CTA ---
+    img3 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img3, step=54, color=(18, 26, 44))
+    img3 = add_glow_circle(img3, (W // 2, H // 2 - 60), 360, accent, alpha=45)
+    d3 = ImageDraw.Draw(img3)
+    _draw_carousel_header(img3, d3, story["category"], total_slides, total_slides, accent)
+
+    d3.rounded_rectangle([margin, 280, W - margin, 1020], radius=32, fill=BG_CARD, outline=accent, width=3)
+    f_outro_h = load_font("Vazirmatn-ExtraBold.ttf", 54)
+    oh_txt = fa("فول‌آپشن | دنیای فناوری و خودرو")
+    oh_b = d3.textbbox((0, 0), oh_txt, font=f_outro_h)
+    d3.text(((W - (oh_b[2] - oh_b[0])) // 2, 370), oh_txt, font=f_outro_h, fill=TEXT_WHITE)
+
+    f_outro_sub = load_font("Vazirmatn-Bold.ttf", 36)
+    cta_items = [
+        "این پست رو ذخیره کن تا گمش نکنی",
+        "برای دوستای تکنولوژی‌بازت بفرست",
+        "نظرت رو توی کامنت‌ها برامون بنویس",
+    ]
+    cy = 510
+    for item in cta_items:
+        it_txt = fa(f"•  {item}")
+        ib = d3.textbbox((0, 0), it_txt, font=f_outro_sub)
+        d3.text(((W - (ib[2] - ib[0])) // 2, cy), it_txt, font=f_outro_sub, fill=ACCENT_GOLD)
+        cy += 92
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    h_txt = "@FULLOPTION.TECH"
+    hb = d3.textbbox((0, 0), h_txt, font=f_handle)
+    d3.text(((W - (hb[2] - hb[0])) // 2, 860), h_txt, font=f_handle, fill=ACCENT_CYAN)
+
+    f_date = load_font("Vazirmatn-Regular.ttf", 26)
+    d_txt = fa(f"منبع: {story['source']}  |  {date_str}")
+    db = d3.textbbox((0, 0), d_txt, font=f_date)
+    d3.text(((W - (db[2] - db[0])) // 2, 1215), d_txt, font=f_date, fill=TEXT_MUTED)
+
+    p3 = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img3.save(p3, quality=95)
+    out_paths.append(p3)
+
+    return out_paths
 
 
 def build_ig_reel_video(
@@ -1039,6 +1543,174 @@ def build_ig_reel_cover(
     return out_path
 
 
+def _split_key_points(summary: str, max_points: int = 3) -> list[str]:
+    """Split summary text into concise key points for carousel slides."""
+    raw = (summary or "").strip()
+    if not raw:
+        return []
+    parts = [p.strip(" .،؛") for p in re.split(r"[.!؟\n]+|،\s+(?=[آ-ی])", raw) if p.strip(" .،؛")]
+    if len(parts) <= 1:
+        return [raw]
+    return parts[:max_points]
+
+
+def _draw_carousel_header(img: Image.Image, draw: ImageDraw.ImageDraw, category: str, slide_num: int, total_slides: int, accent: tuple):
+    W = img.width
+    margin = 60
+    has_logo = paste_mini_logo(img, (margin, 44), size=58)
+    font_brand_sm = load_font("Vazirmatn-Bold.ttf", 30)
+    handle_x = margin + (74 if has_logo else 0)
+    draw.text((handle_x, 54), "@FULLOPTION.TECH", font=font_brand_sm, fill=ACCENT_CYAN)
+
+    font_cat = load_font("Vazirmatn-Bold.ttf", 28)
+    badge_txt = fa(f"{category}  •  {to_fa_nums(slide_num)}/{to_fa_nums(total_slides)}")
+    c_box = draw.textbbox((0, 0), badge_txt, font=font_cat)
+    cw = c_box[2] - c_box[0]
+    pill_w = cw + 56
+    pill_h = 56
+    px = W - margin - pill_w
+    py = 44
+    draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=28, fill=(24, 34, 56), outline=accent, width=3)
+    draw.text((px + 28, py + 8), badge_txt, font=font_cat, fill=accent)
+
+
+def build_ig_carousel(story: dict, date_str: str, out_dir: str, prefix: str = "fulloption_carousel_1") -> list[str]:
+    """Build 1080x1350 (4:5) multi-slide Instagram carousel (cover + key points + outro)."""
+    W, H = 1080, 1350
+    margin = 60
+    accent = category_color(story["category"])
+    points = _split_key_points(story.get("summary", ""), max_points=3)
+    total_slides = 3 if points else 2
+    out_paths = []
+
+    # --- Slide 1: Cover ---
+    img1 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img1, step=54, color=(18, 26, 44))
+    img1 = add_glow_circle(img1, (920, 160), 280, accent, alpha=45)
+    img1 = add_glow_circle(img1, (160, 1200), 260, ACCENT_CYAN, alpha=35)
+    d1 = ImageDraw.Draw(img1)
+    _draw_carousel_header(img1, d1, story["category"], 1, total_slides, accent)
+
+    hero_box = (margin, 132, W - margin, 710)
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        paste_hero_cover(img1, hero_img, hero_box, radius=28)
+        d1.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
+    else:
+        d1.rounded_rectangle(hero_box, radius=28, fill=BG_CARD, outline=accent, width=2)
+        f_mid = load_font("Vazirmatn-ExtraBold.ttf", 64)
+        mid_txt = fa("فول‌آپشن")
+        mb = d1.textbbox((0, 0), mid_txt, font=f_mid)
+        d1.text(((W - (mb[2] - mb[0])) // 2, 375), mid_txt, font=f_mid, fill=(45, 58, 86))
+
+    d1.rounded_rectangle([W - margin - 140, 748, W - margin, 758], radius=5, fill=accent)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 50)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, d1, max_lines=3)
+    y = 782
+    for line in title_lines:
+        shaped = fa(line)
+        lb = d1.textbbox((0, 0), shaped, font=font_title)
+        d1.text((W - margin - (lb[2] - lb[0]), y), shaped, font=font_title, fill=TEXT_WHITE)
+        y += 82
+
+    # Swipe CTA bar
+    d1.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=accent, width=2)
+    f_swipe = load_font("Vazirmatn-Bold.ttf", 30)
+    swipe_txt = fa("برای دیدن نکات کلیدی ورق بزنید  ←")
+    sb = d1.textbbox((0, 0), swipe_txt, font=f_swipe)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_GOLD)
+
+    p1 = os.path.join(out_dir, f"{prefix}_slide_1.jpg")
+    img1.save(p1, quality=95)
+    out_paths.append(p1)
+
+    # --- Slide 2: Key Points ---
+    if points:
+        img2 = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img2, step=54, color=(18, 26, 44))
+        img2 = add_glow_circle(img2, (160, 220), 260, accent, alpha=40)
+        img2 = add_glow_circle(img2, (920, 1140), 260, ACCENT_CYAN, alpha=35)
+        d2 = ImageDraw.Draw(img2)
+        _draw_carousel_header(img2, d2, story["category"], 2, total_slides, accent)
+
+        f_sec = load_font("Vazirmatn-ExtraBold.ttf", 44)
+        sec_txt = fa("نکات کلیدی این خبر")
+        sec_b = d2.textbbox((0, 0), sec_txt, font=f_sec)
+        d2.text((W - margin - (sec_b[2] - sec_b[0]), 148), sec_txt, font=f_sec, fill=TEXT_WHITE)
+        d2.rounded_rectangle([W - margin - 140, 226, W - margin, 234], radius=4, fill=accent)
+
+        f_pt = load_font("Vazirmatn-Regular.ttf", 34)
+        f_num = load_font("Vazirmatn-ExtraBold.ttf", 36)
+        card_y = 276
+        card_h = 260
+        for i, pt in enumerate(points, start=1):
+            d2.rounded_rectangle([margin, card_y, W - margin, card_y + card_h], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+            # Number badge on right
+            bx1, by1 = W - margin - 86, card_y + 28
+            d2.rounded_rectangle([bx1, by1, bx1 + 58, by1 + 58], radius=16, fill=accent)
+            num_txt = to_fa_nums(i)
+            nb = d2.textbbox((0, 0), num_txt, font=f_num)
+            d2.text((bx1 + (58 - (nb[2] - nb[0])) // 2, by1 + 4), num_txt, font=f_num, fill=BG_DARK)
+
+            pt_lines = wrap_fa_lines(pt, f_pt, W - 2 * margin - 130, d2, max_lines=3)
+            py = card_y + 30
+            for line in pt_lines:
+                shaped = fa(line)
+                lb = d2.textbbox((0, 0), shaped, font=f_pt)
+                d2.text((W - margin - 110 - (lb[2] - lb[0]), py), shaped, font=f_pt, fill=TEXT_WHITE)
+                py += 58
+            card_y += card_h + 28
+
+        d2.rounded_rectangle([margin, 1190, W - margin, 1290], radius=24, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+        d2.text(((W - (sb[2] - sb[0])) // 2, 1218), swipe_txt, font=f_swipe, fill=ACCENT_CYAN)
+
+        p2 = os.path.join(out_dir, f"{prefix}_slide_2.jpg")
+        img2.save(p2, quality=95)
+        out_paths.append(p2)
+
+    # --- Final Slide: Outro / CTA ---
+    img3 = Image.new("RGB", (W, H), BG_DARK)
+    draw_tech_grid(img3, step=54, color=(18, 26, 44))
+    img3 = add_glow_circle(img3, (W // 2, H // 2 - 60), 360, accent, alpha=45)
+    d3 = ImageDraw.Draw(img3)
+    _draw_carousel_header(img3, d3, story["category"], total_slides, total_slides, accent)
+
+    d3.rounded_rectangle([margin, 280, W - margin, 1020], radius=32, fill=BG_CARD, outline=accent, width=3)
+    f_outro_h = load_font("Vazirmatn-ExtraBold.ttf", 54)
+    oh_txt = fa("فول‌آپشن | دنیای فناوری و خودرو")
+    oh_b = d3.textbbox((0, 0), oh_txt, font=f_outro_h)
+    d3.text(((W - (oh_b[2] - oh_b[0])) // 2, 370), oh_txt, font=f_outro_h, fill=TEXT_WHITE)
+
+    f_outro_sub = load_font("Vazirmatn-Bold.ttf", 36)
+    cta_items = [
+        "این پست رو ذخیره کن تا گمش نکنی",
+        "برای دوستای تکنولوژی‌بازت بفرست",
+        "نظرت رو توی کامنت‌ها برامون بنویس",
+    ]
+    cy = 510
+    for item in cta_items:
+        it_txt = fa(f"•  {item}")
+        ib = d3.textbbox((0, 0), it_txt, font=f_outro_sub)
+        d3.text(((W - (ib[2] - ib[0])) // 2, cy), it_txt, font=f_outro_sub, fill=ACCENT_GOLD)
+        cy += 92
+
+    f_handle = load_font("Vazirmatn-ExtraBold.ttf", 40)
+    h_txt = "@FULLOPTION.TECH"
+    hb = d3.textbbox((0, 0), h_txt, font=f_handle)
+    d3.text(((W - (hb[2] - hb[0])) // 2, 860), h_txt, font=f_handle, fill=ACCENT_CYAN)
+
+    f_date = load_font("Vazirmatn-Regular.ttf", 26)
+    d_txt = fa(f"منبع: {story['source']}  |  {date_str}")
+    db = d3.textbbox((0, 0), d_txt, font=f_date)
+    d3.text(((W - (db[2] - db[0])) // 2, 1215), d_txt, font=f_date, fill=TEXT_MUTED)
+
+    p3 = os.path.join(out_dir, f"{prefix}_slide_{total_slides}.jpg")
+    img3.save(p3, quality=95)
+    out_paths.append(p3)
+
+    return out_paths
+
+
 def build_ig_reel_video(
     story: dict,
     date_str: str,
@@ -1224,6 +1896,29 @@ def send_telegram_video(token: str, chat_id: str, video_path: str, caption: str 
     return r.json()
 
 
+def send_telegram_media_group(token: str, chat_id: str, photo_paths: list[str], caption: str = ""):
+    """Send multiple photos as a single Telegram media group (album)."""
+    url = f"https://api.telegram.org/bot{token}/sendMediaGroup"
+    media = []
+    files = {}
+    opened = []
+    try:
+        for i, p in enumerate(photo_paths):
+            key = f"photo_{i}"
+            f = open(p, "rb")
+            opened.append(f)
+            files[key] = f
+            item = {"type": "photo", "media": f"attach://{key}"}
+            if i == 0 and caption:
+                item["caption"] = caption[:1024]
+            media.append(item)
+        r = requests.post(url, data={"chat_id": chat_id, "media": json.dumps(media)}, files=files, timeout=45)
+        return r.json()
+    finally:
+        for f in opened:
+            f.close()
+
+
 def load_seen_stories() -> list:
     if os.path.exists(SEEN_FILE):
         try:
@@ -1265,6 +1960,7 @@ def main():
     parser.add_argument("--reel-category", default="هوش مصنوعی", help="Category badge on the Reel cover")
     parser.add_argument("--reel-out", default="fulloption_reel_cover.jpg", help="Output filename for the Reel cover")
     parser.add_argument("--with-reels", action="store_true", help="Also generate & send 9:16 MP4 Reel video")
+    parser.add_argument("--with-carousel", action="store_true", help="Also generate & send 4:5 multi-slide Carousel")
     parser.add_argument(
         "--audio",
         default=os.path.join(BASE_DIR, "assets", "default_reel_beat.mp3"),
@@ -1326,6 +2022,10 @@ def main():
         build_ig_story(story, date_str, story_out)
         caption = build_ig_caption(story)
         print(f"Generated [{story['category']}] {story['title']}")
+        carousel_paths = []
+        if args.with_carousel:
+            carousel_paths = build_ig_carousel(story, date_str, BASE_DIR, prefix=f"fulloption_carousel_{idx}")
+            print(f"Generated carousel ({len(carousel_paths)} slides) for story {idx}")
         reel_out = os.path.join(BASE_DIR, f"fulloption_reel_{idx}.mp4")
         if args.with_reels:
             build_ig_reel_video(story, date_str, reel_out, audio_path=args.audio)
@@ -1337,6 +2037,9 @@ def main():
             if args.with_reels:
                 r3 = send_telegram_video(args.token, args.chat_id, reel_out, f"🎬 ریلز آماده اینستاگرام (9:16)\n\n{caption}")
                 print(f"Sent reel={r3.get('ok')}")
+            if args.with_carousel and carousel_paths:
+                r4 = send_telegram_media_group(args.token, args.chat_id, carousel_paths, f"📑 کاروسل چنداسلایدی اینستاگرام (4:5)\n\n{caption}")
+                print(f"Sent carousel={r4.get('ok')}")
             if r1.get("ok"):
                 norm_key = re.sub(r"\W+", "", story["title"])
                 if norm_key and norm_key not in seen_keys:
