@@ -3,11 +3,14 @@ import datetime
 import html
 import io
 import json
+import math
 import os
 import re
+import subprocess
 import xml.etree.ElementTree as ET
 
 import arabic_reshaper
+import imageio_ffmpeg
 import jdatetime
 import requests
 from bidi.algorithm import get_display
@@ -691,6 +694,177 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
     return out_path
 
 
+def pick_reel_audio(category: str) -> str:
+    assets_dir = os.path.join(BASE_DIR, "assets")
+    if "خودرو" in category:
+        cands = ["reel_beat_auto_groove.mp3", "the_complex.mp3", "default_reel_beat.mp3"]
+    elif "هوش" in category:
+        cands = ["reel_beat_tech_pulse.mp3", "edm_detection_mode.mp3", "default_reel_beat.mp3"]
+    else:
+        cands = ["default_reel_beat.mp3", "electrodoodle.mp3", "reel_beat_tech_pulse.mp3"]
+    for name in cands:
+        p = os.path.join(assets_dir, name)
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = ""):
+    """Build a 12-second 1080x1920 (9:16) H.264 MP4 Reel with Ken Burns motion, waveform, and music."""
+    W, H = 1080, 1920
+    FPS = 24
+    DURATION = 12
+    TOTAL_FRAMES = FPS * DURATION
+    accent = category_color(story["category"])
+    margin = 64
+
+    # Prepare full-bleed dark blurred backdrop + sharp hero card (no black bars!)
+    hero_img = fetch_image(story.get("img_url", ""))
+    if hero_img is not None:
+        iw, ih = hero_img.size
+        bg_scale = max(W / iw, H / ih)
+        bg_full = hero_img.resize((int(iw * bg_scale), int(ih * bg_scale)), Image.Resampling.LANCZOS)
+        left = (bg_full.width - W) // 2
+        top = (bg_full.height - H) // 2
+        bg_full = bg_full.crop((left, top, left + W, top + H)).filter(ImageFilter.GaussianBlur(radius=38))
+        bg_full = ImageEnhance.Brightness(bg_full).enhance(0.28)
+    else:
+        bg_full = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(bg_full, step=54, color=(18, 26, 44))
+
+    # Pre-render static text/UI overlays for Scene 1 (Hook), Scene 2 (Summary), Scene 3 (Outro)
+    font_brand = load_font("Vazirmatn-Bold.ttf", 30)
+    font_cat = load_font("Vazirmatn-Bold.ttf", 30)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 52)
+    font_body = load_font("Vazirmatn-Regular.ttf", 35)
+    font_outro = load_font("Vazirmatn-ExtraBold.ttf", 58)
+    font_cta = load_font("Vazirmatn-Bold.ttf", 34)
+
+    # Logo for outro / header
+    logo_path = os.path.join(BASE_DIR, "fulloption_logo.jpg")
+    logo_lg = None
+    if os.path.exists(logo_path):
+        l_raw = Image.open(logo_path).convert("RGBA").resize((360, 360), Image.Resampling.LANCZOS)
+        lm = Image.new("L", (360, 360), 0)
+        ImageDraw.Draw(lm).ellipse((8, 8, 352, 352), fill=255)
+        logo_lg = Image.new("RGBA", (360, 360), (0, 0, 0, 0))
+        logo_lg.paste(l_raw, (0, 0), lm)
+        ImageDraw.Draw(logo_lg).ellipse((8, 8, 352, 352), outline=(*ACCENT_CYAN, 220), width=5)
+
+    def render_frame(fi: int) -> Image.Image:
+        t = fi / TOTAL_FRAMES
+        sec = fi / FPS
+        frame = bg_full.copy()
+
+        # Hero zoom (smooth Ken Burns 1.0 -> 1.12)
+        if hero_img is not None and sec < 9.2:
+            box_w, box_h = W - 2 * margin, 640
+            zoom = 1.0 + 0.12 * min(1.0, sec / 9.0)
+            iw, ih = hero_img.size
+            sc = max(box_w / iw, box_h / ih) * zoom
+            rw, rh = int(iw * sc), int(ih * sc)
+            rz = hero_img.resize((rw, rh), Image.Resampling.BILINEAR)
+            cx, cy = (rw - box_w) // 2, (rh - box_h) // 2
+            cropped = rz.crop((cx, cy, cx + box_w, cy + box_h))
+            mask = Image.new("L", (box_w, box_h), 0)
+            ImageDraw.Draw(mask).rounded_rectangle([0, 0, box_w, box_h], radius=32, fill=255)
+            frame.paste(cropped, (margin, 320), mask)
+
+        draw = ImageDraw.Draw(frame)
+
+        # Header
+        has_logo = paste_mini_logo(frame, (margin, 195), size=58)
+        draw.text((margin + (74 if has_logo else 0), 206), "@FULLOPTION.TECH", font=font_brand, fill=ACCENT_CYAN)
+
+        cat_txt = fa(story["category"])
+        cb = draw.textbbox((0, 0), cat_txt, font=font_cat)
+        pw = (cb[2] - cb[0]) + 56
+        draw.rounded_rectangle([W - margin - pw, 196, W - margin, 252], radius=28, fill=(24, 34, 56), outline=accent, width=3)
+        draw.text((W - margin - pw + 28, 205), cat_txt, font=font_cat, fill=accent)
+
+        if sec < 9.2:
+            # Hero border
+            draw.rounded_rectangle([margin, 320, W - margin, 960], radius=32, outline=accent, width=2)
+            # Headline
+            y = 1010
+            for ln in wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=3):
+                sh = fa(ln)
+                lb = draw.textbbox((0, 0), sh, font=font_title)
+                draw.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_title, fill=TEXT_WHITE)
+                y += 80
+
+            if sec >= 4.0:
+                # Scene 2: Summary card appears cleanly below headline
+                y += 18
+                for ln in wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3):
+                    sh = fa(ln)
+                    lb = draw.textbbox((0, 0), sh, font=font_body)
+                    draw.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_body, fill=TEXT_MUTED)
+                    y += 54
+        else:
+            # Scene 3: Brand Outro
+            if logo_lg is not None:
+                frame.paste(logo_lg, ((W - 360) // 2, 500), logo_lg)
+            t_brand = fa("فول‌آپشن | FULLOPTION.TECH")
+            bb = draw.textbbox((0, 0), t_brand, font=font_outro)
+            draw.text(((W - (bb[2] - bb[0])) // 2, 920), t_brand, font=font_outro, fill=TEXT_WHITE)
+            t_cta = fa("برای خبرهای روز خودرو، موبایل و AI فالو کن 🔖")
+            cb2 = draw.textbbox((0, 0), t_cta, font=font_cta)
+            draw.text(((W - (cb2[2] - cb2[0])) // 2, 1020), t_cta, font=font_cta, fill=ACCENT_CYAN)
+
+        # Animated neon equalizer bars at bottom safe zone (y=1560)
+        num_bars = 18
+        bar_w = 12
+        gap = 18
+        total_bw = num_bars * bar_w + (num_bars - 1) * gap
+        bx0 = (W - total_bw) // 2
+        for bi in range(num_bars):
+            amp = 18 + int(42 * abs(math.sin(fi * 0.28 + bi * 0.65)))
+            col = ACCENT_CYAN if bi % 2 == 0 else accent
+            x1 = bx0 + bi * (bar_w + gap)
+            draw.rounded_rectangle([x1, 1590 - amp, x1 + bar_w, 1590 + amp], radius=6, fill=col)
+
+        # Progress bar
+        draw.rounded_rectangle([margin, 1680, W - margin, 1688], radius=4, fill=(35, 45, 70))
+        prog_w = int((W - 2 * margin) * t)
+        if prog_w > 8:
+            draw.rounded_rectangle([margin, 1680, margin + prog_w, 1688], radius=4, fill=ACCENT_CYAN)
+
+        return frame
+
+    # Save first frame (never black!) as crisp Reel cover
+    first_frame = render_frame(0)
+    if cover_out:
+        first_frame.save(cover_out, quality=95)
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    audio_path = pick_reel_audio(story["category"])
+    cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", f"{W}x{H}", "-r", str(FPS), "-i", "pipe:0",
+    ]
+    if audio_path:
+        cmd += ["-stream_loop", "-1", "-i", audio_path, "-c:a", "aac", "-b:a", "128k", "-shortest"]
+    cmd += [
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
+        "-movflags", "+faststart", out_mp4,
+    ]
+
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        proc.stdin.write(first_frame.tobytes())
+        for fi in range(1, TOTAL_FRAMES):
+            proc.stdin.write(render_frame(fi).tobytes())
+        proc.stdin.close()
+    except Exception:
+        pass
+    _, err = proc.communicate()
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed: {err.decode('utf-8', errors='ignore')[-300:]}")
+    return out_mp4
+
+
 def build_ig_caption(story: dict) -> str:
     cat = story["category"]
     extra_tags = {
@@ -718,6 +892,22 @@ def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str 
             data["caption"] = caption[:1024]
         r = requests.post(url, data=data, files={"photo": f}, timeout=60)
     return r.json()
+
+
+def send_telegram_video(token: str, chat_id: str, video_path: str, caption: str = "", cover_path: str = ""):
+    url = f"https://api.telegram.org/bot{token}/sendVideo"
+    files = {"video": open(video_path, "rb")}
+    if cover_path and os.path.exists(cover_path):
+        files["thumbnail"] = open(cover_path, "rb")
+    try:
+        data = {"chat_id": chat_id, "supports_streaming": "true", "width": 1080, "height": 1920}
+        if caption:
+            data["caption"] = caption[:1024]
+        r = requests.post(url, data=data, files=files, timeout=120)
+        return r.json()
+    finally:
+        for fp in files.values():
+            fp.close()
 
 
 def load_seen_stories() -> set:
@@ -790,18 +980,30 @@ def main():
         return
 
     for idx, story in enumerate(stories[: args.count], start=1):
-        post_out = os.path.join(BASE_DIR, f"fulloption_post_{idx}.jpg")
-        story_out = os.path.join(BASE_DIR, f"fulloption_story_{idx}.jpg")
-        build_ig_post(story, date_str, post_out)
-        build_ig_story(story, date_str, story_out)
         caption = build_ig_caption(story)
-        print(f"Generated [{story['category']}] {story['title']}")
-        if not args.dry_run and args.token and args.chat_id:
-            r1 = send_telegram_photo(args.token, args.chat_id, post_out, f"📸 پست اینستاگرام (4:5)\n\n{caption}")
-            r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
-            print(f"Sent post={r1.get('ok')} story={r2.get('ok')}")
-            if r1.get("ok"):
-                seen_keys.add(re.sub(r"\W+", "", story["title"]))
+        # Alternate formats cleanly when --with-reels is set so we NEVER duplicate the same story 3x
+        if args.with_reels and idx % 2 == 0:
+            reel_out = os.path.join(BASE_DIR, f"fulloption_reel_{idx}.mp4")
+            reel_cov = os.path.join(BASE_DIR, f"fulloption_reel_cov_{idx}.jpg")
+            build_ig_reel(story, date_str, reel_out, cover_out=reel_cov)
+            print(f"Generated REEL [{story['category']}] {story['title']}")
+            if not args.dry_run and args.token and args.chat_id:
+                rv = send_telegram_video(args.token, args.chat_id, reel_out, f"🎬 ریلز آماده اینستاگرام (9:16 + موزیک)\n\n{caption}", cover_path=reel_cov)
+                print(f"Sent reel={rv.get('ok')}")
+                if rv.get("ok"):
+                    seen_keys.add(re.sub(r"\W+", "", story["title"]))
+        else:
+            post_out = os.path.join(BASE_DIR, f"fulloption_post_{idx}.jpg")
+            story_out = os.path.join(BASE_DIR, f"fulloption_story_{idx}.jpg")
+            build_ig_post(story, date_str, post_out)
+            build_ig_story(story, date_str, story_out)
+            print(f"Generated [{story['category']}] {story['title']}")
+            if not args.dry_run and args.token and args.chat_id:
+                r1 = send_telegram_photo(args.token, args.chat_id, post_out, f"📸 پست اینستاگرام (4:5)\n\n{caption}")
+                r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
+                print(f"Sent post={r1.get('ok')} story={r2.get('ok')}")
+                if r1.get("ok"):
+                    seen_keys.add(re.sub(r"\W+", "", story["title"]))
 
     if not args.dry_run:
         save_seen_stories(seen_keys)
