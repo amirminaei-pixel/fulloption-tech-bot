@@ -874,6 +874,175 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     return out_mp4
 
 
+CAROUSEL_TOPICS = [
+    {
+        "category": "هوش مصنوعی",
+        "badge": "ترفند کاربردی",
+        "title": "۳ قابلیت مخفی هوش مصنوعی که همین امروز کارتو جلو می‌ندازه!",
+        "subtitle": "فقط چت کردن نیست؛ این ۳ ترفند رو همین الان امتحان کن",
+        "points": [
+            ("۱. خلاصه‌سازی فوری متن‌های طولانی", "کافیه لینک مقاله یا فایل PDF رو بدی و بگی: «فقط ۵ نکته کلیدیش رو بگو»؛ تو ۵ ثانیه کل مطلب دستته."),
+            ("۲. تحلیل عکس، خطا و منوها با دوربین", "از ارور خودرو، برگه مشخصات یا متن انگلیسی عکس بگیر؛ خودش ترجمه و راه‌حل دقیق رو می‌گه."),
+            ("۳. ساخت دستیار صوتی بدون تایپ", "با حالت Voice موبایل موقع رانندگی یا کار، سوالت رو بپرس و جواب فوری و خلاصه بشنو."),
+        ],
+        "question": "کدوم یکی از این ۳ قابلیت بیشتر به کارت میاد؟\n۱. خلاصه‌سازی  |  ۲. تحلیل عکس  |  ۳. دستیار صوتی\nفقط عددشو تو کامنت بنویس 👇",
+        "tags": "#هوش_مصنوعی #ترفند_موبایل #ChatGPT #تکنولوژی #فول_آپشن",
+    },
+    {
+        "category": "خودرو",
+        "badge": "مقایسه داغ",
+        "title": "خودروی برقی یا بنزینی؟ کدومش واقعاً به‌صرفه‌تره؟",
+        "subtitle": "مقایسه سریع و بی‌طرفانه از هزینه نگهداری تا شتاب",
+        "points": [
+            ("۱. شتاب و لذت رانندگی", "موتور برقی از لحظه صفر حداکثر گشتاور رو می‌ده و بی‌صداست؛ اما صدای اگزوز و حس مکانیکی بنزینی هنوز طرفدار داره."),
+            ("۲. هزینه سرویس و استهلاک", "خودروی برقی روغن موتور، شمع و تسمه تایم نداره و هزینه سرویسش تا ۶۰٪ کمتره."),
+            ("۳. زیرساخت و مسافت سفر", "برای سفرهای بین‌شهری و سرعت سوخت‌گیری، بنزینی هنوز بی‌رقیبه؛ برای داخل شهر، برقی برنده‌ست."),
+        ],
+        "question": "شما تو جاده‌های ایران کدوم رو انتخاب می‌کنید؟\n۱. خودروی برقی  |  ۲. خودروی بنزینی\nفقط عددشو تو کامنت بنویس 👇",
+        "tags": "#خودرو #ماشین_برقی #مقایسه_خودرو #اخبار_خودرو #فول_آپشن",
+    },
+    {
+        "category": "موبایل",
+        "badge": "ترفند مهم",
+        "title": "۴ ترفند طلایی برای اینکه باتری گوشیت ۲ برابر عمر کنه!",
+        "subtitle": "این تنظیمات ساده سلامت باتری آیفون و اندروید رو نجات می‌ده",
+        "points": [
+            ("۱. قانون طلایی ۲۰ تا ۸۰ درصد", "نگه داشتن شارژ بین ۲۰٪ تا ۸۰٪ فشار شیمیایی روی باتری لیتیومی رو نصف می‌کنه."),
+            ("۲. خاموش کردن شارژ سریع شبانه", "وقتی شب تا صبح گوشی به شارژه، Optimize Battery Charging رو روشن بذار تا باتری داغ نشه."),
+            ("۳. دشمن اصلی باتری: گرما!", "موقع شارژ شدن گوشی بازی سنگین نکن و اگر قاب ضخیم داری، تو شارژ سریع درش بیار."),
+        ],
+        "question": "شما معمولاً گوشی رو تا چند درصد شارژ می‌کنید؟\n۱. تا ۸۰٪  |  ۲. همیشه تا ۱۰۰٪\nتو کامنت بنویس 👇",
+        "tags": "#موبایل #ترفند_آیفون #اندروید #باتری_گوشی #فول_آپشن",
+    },
+]
+
+
+def build_carousel_slides(topic: dict, date_str: str, out_prefix: str) -> list:
+    """Build a 4-slide 1080x1350 (4:5) high-save educational/comparison Carousel."""
+    W, H = 1080, 1350
+    accent = category_color(topic["category"])
+    margin = 64
+    slides = []
+
+    font_brand = load_font("Vazirmatn-Bold.ttf", 30)
+    font_cat = load_font("Vazirmatn-Bold.ttf", 28)
+    font_h1 = load_font("Vazirmatn-ExtraBold.ttf", 56)
+    font_h2 = load_font("Vazirmatn-ExtraBold.ttf", 44)
+    font_sub = load_font("Vazirmatn-Medium.ttf", 34)
+    font_body = load_font("Vazirmatn-Regular.ttf", 32)
+    font_cta = load_font("Vazirmatn-Bold.ttf", 30)
+
+    def make_base(slide_num: int, total: int = 4):
+        img = Image.new("RGB", (W, H), BG_DARK)
+        draw_tech_grid(img, step=54, color=(18, 26, 44))
+        img = add_glow_circle(img, (900, 180), 300, accent, alpha=48)
+        img = add_glow_circle(img, (180, 1180), 280, ACCENT_CYAN, alpha=35)
+        d = ImageDraw.Draw(img)
+        has_logo = paste_mini_logo(img, (margin, 44), size=58)
+        d.text((margin + (74 if has_logo else 0), 54), "@FULLOPTION.TECH", font=font_brand, fill=ACCENT_CYAN)
+        pill_txt = fa(f"{topic['category']}  •  {to_fa_nums(slide_num)}/{to_fa_nums(total)}")
+        cb = d.textbbox((0, 0), pill_txt, font=font_cat)
+        pw = (cb[2] - cb[0]) + 56
+        d.rounded_rectangle([W - margin - pw, 44, W - margin, 100], radius=28, fill=(24, 34, 56), outline=accent, width=3)
+        d.text((W - margin - pw + 28, 53), pill_txt, font=font_cat, fill=accent)
+        return img, d
+
+    # Slide 1: Hook Cover
+    s1, d1 = make_base(1)
+    badge_txt = fa(topic["badge"])
+    bb = d1.textbbox((0, 0), badge_txt, font=font_cat)
+    bw = (bb[2] - bb[0]) + 52
+    d1.rounded_rectangle([W - margin - bw, 230, W - margin, 286], radius=16, fill=accent)
+    d1.text((W - margin - bw + 26, 238), badge_txt, font=font_cat, fill=(10, 14, 24))
+
+    y = 335
+    for ln in wrap_fa_lines(topic["title"], font_h1, W - 2 * margin, d1, max_lines=4):
+        sh = fa(ln)
+        lb = d1.textbbox((0, 0), sh, font=font_h1)
+        d1.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_h1, fill=TEXT_WHITE)
+        y += 92
+
+    y += 35
+    for ln in wrap_fa_lines(topic["subtitle"], font_sub, W - 2 * margin, d1, max_lines=3):
+        sh = fa(ln)
+        lb = d1.textbbox((0, 0), sh, font=font_sub)
+        d1.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_sub, fill=TEXT_MUTED)
+        y += 58
+
+    # Bottom swipe CTA bar
+    d1.rounded_rectangle([margin, 1140, W - margin, 1245], radius=28, fill=BG_CARD, outline=accent, width=2)
+    sw_txt = fa("👈 ورق بزن و ذخیره کن تا گم نشه")
+    sb = d1.textbbox((0, 0), sw_txt, font=font_cta)
+    d1.text(((W - (sb[2] - sb[0])) // 2, 1170), sw_txt, font=font_cta, fill=ACCENT_GOLD)
+    p1 = f"{out_prefix}_1.jpg"
+    s1.save(p1, quality=95)
+    slides.append(p1)
+
+    # Slides 2 & 3: Points (1-2 on Slide 2, 3 on Slide 3 or split cleanly)
+    pts = topic["points"]
+    chunks = [pts[:2], pts[2:]] if len(pts) > 2 else [pts]
+    for s_idx, chunk in enumerate(chunks, start=2):
+        si, di = make_base(s_idx)
+        cy = 190
+        for p_title, p_desc in chunk:
+            card_h = 430 if len(chunk) == 2 else 520
+            di.rounded_rectangle([margin, cy, W - margin, cy + card_h], radius=28, fill=BG_CARD, outline=BORDER_SUBTLE, width=2)
+            di.rounded_rectangle([W - margin - 110, cy + 32, W - margin - 32, cy + 40], radius=4, fill=accent)
+            ty = cy + 62
+            for ln in wrap_fa_lines(p_title, font_h2, W - 2 * margin - 72, di, max_lines=2):
+                sh = fa(ln)
+                lb = di.textbbox((0, 0), sh, font=font_h2)
+                di.text((W - margin - 36 - (lb[2] - lb[0]), ty), sh, font=font_h2, fill=TEXT_WHITE)
+                ty += 68
+            ty += 16
+            for ln in wrap_fa_lines(p_desc, font_body, W - 2 * margin - 72, di, max_lines=4):
+                sh = fa(ln)
+                lb = di.textbbox((0, 0), sh, font=font_body)
+                di.text((W - margin - 36 - (lb[2] - lb[0]), ty), sh, font=font_body, fill=TEXT_MUTED)
+                ty += 52
+            cy += card_h + 40
+
+        di.rounded_rectangle([margin, 1175, W - margin, 1260], radius=22, fill=(18, 25, 40), outline=BORDER_SUBTLE, width=2)
+        ft = fa(f"فول‌آپشن  •  {date_str}")
+        fb = di.textbbox((0, 0), ft, font=font_cat)
+        di.text(((W - (fb[2] - fb[0])) // 2, 1198), ft, font=font_cat, fill=TEXT_MUTED)
+        pi = f"{out_prefix}_{s_idx}.jpg"
+        si.save(pi, quality=95)
+        slides.append(pi)
+
+    # Slide 4: Brand Outro & Poll Question
+    s4, d4 = make_base(len(slides) + 1, total=len(slides) + 1)
+    logo_path = os.path.join(BASE_DIR, "fulloption_logo.jpg")
+    if os.path.exists(logo_path):
+        lr = Image.open(logo_path).convert("RGBA").resize((240, 240), Image.Resampling.LANCZOS)
+        lm = Image.new("L", (240, 240), 0)
+        ImageDraw.Draw(lm).ellipse((6, 6, 234, 234), fill=255)
+        lc = Image.new("RGBA", (240, 240), (0, 0, 0, 0))
+        lc.paste(lr, (0, 0), lm)
+        ImageDraw.Draw(lc).ellipse((6, 6, 234, 234), outline=(*ACCENT_CYAN, 220), width=4)
+        s4.paste(lc, ((W - 240) // 2, 180), lc)
+
+    qy = 480
+    for q_para in topic["question"].split("\n"):
+        for ln in wrap_fa_lines(q_para, font_h2 if q_para == topic["question"].split("\n")[0] else font_sub, W - 2 * margin, d4, max_lines=3):
+            sh = fa(ln)
+            f_use = font_h2 if q_para == topic["question"].split("\n")[0] else font_sub
+            col_use = TEXT_WHITE if q_para == topic["question"].split("\n")[0] else ACCENT_CYAN
+            lb = d4.textbbox((0, 0), sh, font=f_use)
+            d4.text(((W - (lb[2] - lb[0])) // 2, qy), sh, font=f_use, fill=col_use)
+            qy += 70
+        qy += 18
+
+    d4.rounded_rectangle([margin, 1120, W - margin, 1230], radius=28, fill=BG_CARD, outline=ACCENT_GOLD, width=2)
+    cta4 = fa("ذخیره کن 🔖  •  برای دوستات بفرست  •  فالو یادت نره")
+    c4b = d4.textbbox((0, 0), cta4, font=font_cta)
+    d4.text(((W - (c4b[2] - c4b[0])) // 2, 1154), cta4, font=font_cta, fill=ACCENT_GOLD)
+    p4 = f"{out_prefix}_{len(slides) + 1}.jpg"
+    s4.save(p4, quality=95)
+    slides.append(p4)
+    return slides
+
+
 def build_ig_caption(story: dict) -> str:
     cat = story["category"]
     extra_tags = {
@@ -919,6 +1088,25 @@ def send_telegram_video(token: str, chat_id: str, video_path: str, caption: str 
             fp.close()
 
 
+def send_telegram_media_group(token: str, chat_id: str, photo_paths: list, caption: str = ""):
+    url = f"https://api.telegram.org/bot{token}/sendMediaGroup"
+    files = {}
+    media = []
+    try:
+        for i, p in enumerate(photo_paths):
+            key = f"photo{i}"
+            files[key] = open(p, "rb")
+            item = {"type": "photo", "media": f"attach://{key}"}
+            if i == 0 and caption:
+                item["caption"] = caption[:1024]
+            media.append(item)
+        r = requests.post(url, data={"chat_id": chat_id, "media": json.dumps(media)}, files=files, timeout=90)
+        return r.json()
+    finally:
+        for fp in files.values():
+            fp.close()
+
+
 def load_seen_stories() -> set:
     if os.path.exists(SEEN_FILE):
         try:
@@ -950,12 +1138,14 @@ def main():
     parser.add_argument("--reel-cover", action="store_true", help="Send branded Reel cover")
     parser.add_argument("--reel-only", action="store_true", help="Only send Reel cover without daily news")
     parser.add_argument("--reel-title", default="", help="Optional custom headline for Reel cover")
+    parser.add_argument("--carousel", action="store_true", help="Generate & send a 4-slide educational/comparison Carousel")
+    parser.add_argument("--carousel-index", type=int, default=-1, help="Index of carousel topic (default: rotate by day)")
     parser.add_argument("--category", default="", help="Optional category filter (e.g. خودرو, موبایل, هوش مصنوعی)")
     parser.add_argument("--count", type=int, default=1, help="Number of stories to generate")
     parser.add_argument("--dry-run", action="store_true", help="Generate images locally without sending")
     args = parser.parse_args()
 
-    _, date_str, time_str = get_tehran_now()
+    tehran_dt, date_str, time_str = get_tehran_now()
     print(f"Running FullOption IG generator | {date_str} {time_str}")
 
     if args.with_logo:
@@ -973,6 +1163,22 @@ def main():
             print("Reel cover sent:", rc.get("ok"))
         if args.reel_only:
             return
+
+    if args.carousel:
+        idx_c = args.carousel_index if args.carousel_index >= 0 else (tehran_dt.timetuple().tm_yday % len(CAROUSEL_TOPICS))
+        topic = CAROUSEL_TOPICS[idx_c % len(CAROUSEL_TOPICS)]
+        slides = build_carousel_slides(topic, date_str, os.path.join(BASE_DIR, "fulloption_carousel"))
+        print(f"Generated Carousel ({len(slides)} slides): {topic['title']}")
+        if not args.dry_run and args.token and args.chat_id:
+            cap_c = (
+                f"📑 پست کاروسل اسلایدی ({topic['category']})\n\n"
+                f"⚡ {topic['title']}\n\n"
+                f"{topic['question']}\n\n"
+                f"🆔 @fulloption.tech\n{topic['tags']}"
+            )
+            mg = send_telegram_media_group(args.token, args.chat_id, slides, cap_c)
+            print("Sent carousel:", mg.get("ok"))
+        return
 
     seen_keys = load_seen_stories()
     stories = fetch_tech_auto_news(limit=max(args.count * 3, 12))
