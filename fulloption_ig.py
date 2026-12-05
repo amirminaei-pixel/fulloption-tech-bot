@@ -745,6 +745,13 @@ def main():
     parser.add_argument("--token", default=os.getenv("BOT_TOKEN", ""), help="Telegram Bot Token")
     parser.add_argument("--chat-id", default=os.getenv("FULLOPTION_CHAT_ID", ""), help="Target Telegram Chat ID")
     parser.add_argument("--with-logo", action="store_true", help="Also generate & send profile logo")
+    parser.add_argument("--with-global", action="store_true", help="Prioritize international English feeds")
+    parser.add_argument("--with-reels", action="store_true", help="Reserved for Reel video generation")
+    parser.add_argument("--with-carousel", action="store_true", help="Reserved for Carousel generation")
+    parser.add_argument("--reel-cover", action="store_true", help="Send branded Reel cover")
+    parser.add_argument("--reel-only", action="store_true", help="Only send Reel cover without daily news")
+    parser.add_argument("--reel-title", default="", help="Optional custom headline for Reel cover")
+    parser.add_argument("--category", default="", help="Optional category filter (e.g. خودرو, موبایل, هوش مصنوعی)")
     parser.add_argument("--count", type=int, default=1, help="Number of stories to generate")
     parser.add_argument("--dry-run", action="store_true", help="Generate images locally without sending")
     args = parser.parse_args()
@@ -760,8 +767,20 @@ def main():
             res = send_telegram_photo(args.token, args.chat_id, logo_out, "🎨 لوگوی پیشنهادی پروفایل فول‌آپشن (@fulloption.tech) — سایز 1080×1080")
             print("Logo sent:", res.get("ok"))
 
+    if args.reel_cover:
+        reel_cov = os.path.join(BASE_DIR, "fulloption_reel_cover.jpg")
+        if os.path.exists(reel_cov) and not args.dry_run and args.token and args.chat_id:
+            rc = send_telegram_photo(args.token, args.chat_id, reel_cov, f"🎬 کاور ریلز آماده\n{args.reel_title}".strip())
+            print("Reel cover sent:", rc.get("ok"))
+        if args.reel_only:
+            return
+
     seen_keys = load_seen_stories()
-    stories = fetch_tech_auto_news(limit=max(args.count * 3, 10))
+    stories = fetch_tech_auto_news(limit=max(args.count * 3, 12))
+    if args.category:
+        cat_filtered = [s for s in stories if args.category in s["category"]]
+        if cat_filtered:
+            stories = cat_filtered
     if not args.dry_run:
         fresh = [s for s in stories if re.sub(r"\W+", "", s["title"]) not in seen_keys]
         if fresh:
