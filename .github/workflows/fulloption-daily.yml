@@ -2,15 +2,16 @@ name: FullOption.tech Auto IG Publisher
 
 on:
   schedule:
-    # 10:00 AM Tehran (06:30 UTC) and 5:00 PM Tehran (13:30 UTC)
+    # 10:00 AM, 3:00 PM, and 8:00 PM Tehran (06:30, 11:30, 16:30 UTC)
     - cron: '30 6 * * *'
-    - cron: '30 13 * * *'
+    - cron: '30 11 * * *'
+    - cron: '30 16 * * *'
   workflow_dispatch:
     inputs:
       count:
-        description: 'Number of stories (posts + stories) to generate'
+        description: 'Number of stories (posts + stories / reels) to generate'
         required: false
-        default: '2'
+        default: '3'
       send_reel_cover:
         description: 'Generate & send branded Reel cover to Telegram'
         type: boolean
@@ -67,7 +68,7 @@ jobs:
           INPUT_WITH_REELS: ${{ github.event.inputs.with_reels }}
           INPUT_CATEGORY: ${{ github.event.inputs.category }}
         run: |
-          COUNT="${INPUT_COUNT:-2}"
+          COUNT="${INPUT_COUNT:-3}"
           ARGS=(--count "$COUNT" --with-reels --with-carousel --with-global)
           if [ "$INPUT_SEND_REEL" = "true" ]; then
             ARGS+=(--reel-cover)
