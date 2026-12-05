@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import random
 import re
 import subprocess
 import xml.etree.ElementTree as ET
@@ -697,16 +698,16 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
 def pick_reel_audio(category: str) -> str:
     assets_dir = os.path.join(BASE_DIR, "assets")
     if "خودرو" in category:
-        cands = ["the_complex.mp3", "reel_beat_auto_groove.mp3", "default_reel_beat.mp3"]
+        cands = ["auto_synthwave_neon.mp3", "the_complex.mp3", "reel_beat_auto_groove.mp3"]
     elif "هوش" in category:
-        cands = ["edm_detection_mode.mp3", "reel_beat_tech_pulse.mp3", "default_reel_beat.mp3"]
+        cands = ["ai_future_voxel.mp3", "edm_detection_mode.mp3", "auto_synthwave_neon.mp3", "reel_beat_tech_pulse.mp3"]
     else:
-        cands = ["electrodoodle.mp3", "edm_detection_mode.mp3", "default_reel_beat.mp3"]
-    for name in cands:
-        p = os.path.join(assets_dir, name)
-        if os.path.exists(p):
-            return p
-    return ""
+        cands = ["mobile_upbeat_tech.mp3", "electrodoodle.mp3", "edm_detection_mode.mp3", "auto_synthwave_neon.mp3"]
+    available = [os.path.join(assets_dir, name) for name in cands if os.path.exists(os.path.join(assets_dir, name))]
+    if available:
+        return random.choice(available)
+    fallback = os.path.join(assets_dir, "default_reel_beat.mp3")
+    return fallback if os.path.exists(fallback) else ""
 
 
 def trending_audio_hint(category: str) -> str:
