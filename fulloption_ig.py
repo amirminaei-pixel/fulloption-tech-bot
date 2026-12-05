@@ -697,16 +697,24 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
 def pick_reel_audio(category: str) -> str:
     assets_dir = os.path.join(BASE_DIR, "assets")
     if "خودرو" in category:
-        cands = ["reel_beat_auto_groove.mp3", "the_complex.mp3", "default_reel_beat.mp3"]
+        cands = ["the_complex.mp3", "reel_beat_auto_groove.mp3", "default_reel_beat.mp3"]
     elif "هوش" in category:
-        cands = ["reel_beat_tech_pulse.mp3", "edm_detection_mode.mp3", "default_reel_beat.mp3"]
+        cands = ["edm_detection_mode.mp3", "reel_beat_tech_pulse.mp3", "default_reel_beat.mp3"]
     else:
-        cands = ["default_reel_beat.mp3", "electrodoodle.mp3", "reel_beat_tech_pulse.mp3"]
+        cands = ["electrodoodle.mp3", "edm_detection_mode.mp3", "default_reel_beat.mp3"]
     for name in cands:
         p = os.path.join(assets_dir, name)
         if os.path.exists(p):
             return p
     return ""
+
+
+def trending_audio_hint(category: str) -> str:
+    if "خودرو" in category:
+        return "🎵 پیشنهاد موزیک ترند اینستاگرام: Phonk / Dark Synthwave / Supercar Bass (یا صدای اصلی را روی ۰٪ بگذارید و از موزیک ترند Reels استفاده کنید)"
+    if "هوش" in category:
+        return "🎵 پیشنهاد موزیک ترند اینستاگرام: Cyberpunk Ambient / Future Bass / Interstellar Synth (در Reels می‌توانید با موزیک ترند جایگزین کنید)"
+    return "🎵 پیشنهاد موزیک ترند اینستاگرام: Lo-Fi Tech Beat / Upbeat Electronic / Minimal Synth (در Reels می‌توانید موزیک ترند اضافه کنید)"
 
 
 def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = ""):
@@ -988,7 +996,8 @@ def main():
             build_ig_reel(story, date_str, reel_out, cover_out=reel_cov)
             print(f"Generated REEL [{story['category']}] {story['title']}")
             if not args.dry_run and args.token and args.chat_id:
-                rv = send_telegram_video(args.token, args.chat_id, reel_out, f"🎬 ریلز آماده اینستاگرام (9:16 + موزیک)\n\n{caption}", cover_path=reel_cov)
+                audio_tip = trending_audio_hint(story["category"])
+                rv = send_telegram_video(args.token, args.chat_id, reel_out, f"🎬 ریلز آماده اینستاگرام (9:16 + موزیک)\n{audio_tip}\n\n{caption}", cover_path=reel_cov)
                 print(f"Sent reel={rv.get('ok')}")
                 if rv.get("ok"):
                     seen_keys.add(re.sub(r"\W+", "", story["title"]))
