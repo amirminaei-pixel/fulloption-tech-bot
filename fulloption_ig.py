@@ -78,8 +78,36 @@ def fa(text: str) -> str:
     if not text:
         return ""
     if HAS_RAQM:
-        return text
+        # Ensure RTL paragraph direction even when a line starts with an English brand (e.g. TSMC, CNBC)
+        return "\u200f" + text if not text.startswith("\u200f") else text
     return get_display(arabic_reshaper.reshape(text))
+
+
+def polish_fa_text(text: str) -> str:
+    """Clean up machine-translation spacing and punctuation for natural Persian."""
+    if not text:
+        return ""
+    text = re.sub(r"\bمی\s+", "می‌", text)
+    text = re.sub(r"\bنمی\s+", "نمی‌", text)
+    text = re.sub(r"\s+ها\b", "‌ها", text)
+    text = re.sub(r"\s+های\b", "‌های", text)
+    text = re.sub(r"\s+([،.؛:؟!])", r"\1", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def smart_trim_summary(text: str, max_chars: int = 185) -> str:
+    """Trim summary at a complete sentence boundary so it never cuts off mid-sentence."""
+    text = polish_fa_text(text)
+    if len(text) <= max_chars:
+        return text
+    cut = text[:max_chars]
+    for sep in [".", "۔", "؛", "،"]:
+        idx = cut.rfind(sep)
+        if idx >= 70:
+            return cut[: idx + (1 if sep in ".۔" else 0)].strip() + ("." if sep not in ".۔" else "")
+    last_space = cut.rfind(" ")
+    return (cut[:last_space] if last_space > 60 else cut).strip() + "..."
 
 
 def to_fa_nums(val) -> str:
@@ -199,10 +227,27 @@ BOOST_KEYWORDS = [
 ]
 
 
-def translate_en_to_fa(text: str) -> str:
+def translate_en_to_fa(text: str, is_title: bool = False) -> str:
     if not text:
         return ""
     text = text.strip()[:450]
+    # 0. Optional Gemini API key for natural journalistic Persian translation
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            role = "تیتر خبری کوتاه، جذاب و ژورنالیستی فارسی" if is_title else "خلاصه خبری ۲ جمله‌ای روان و طبیعی فارسی"
+            prompt = f"این متن انگلیسی حوزه تکنولوژی/خودرو را به یک {role} ترجمه و بازنویسی کن (فقط متن فارسی نهایی را برگردان، نام برندهای انگلیسی مثل TSMC یا Apple را حفظ کن):\n\n{text}"
+            gr = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=10,
+            )
+            if gr.status_code == 200:
+                cand = gr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if cand:
+                    return polish_fa_text(cand)
+        except Exception:
+            pass
     # 1. Try Google Translate GTX endpoint (fast on GitHub Actions)
     try:
         r = requests.get(
@@ -214,7 +259,7 @@ def translate_en_to_fa(text: str) -> str:
             data = r.json()
             out = "".join(seg[0] for seg in data[0] if seg and seg[0])
             if out:
-                return out.strip()
+                return polish_fa_text(out)
     except Exception:
         pass
     # 2. Fallback: MyMemory API (works reliably across networks)
@@ -227,7 +272,7 @@ def translate_en_to_fa(text: str) -> str:
         if r.status_code == 200:
             out = r.json().get("responseData", {}).get("translatedText", "")
             if out and "MYMEMORY WARNING" not in out.upper():
-                return out.strip()
+                return polish_fa_text(out)
     except Exception:
         pass
     return ""
@@ -318,7 +363,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     link = (link_el.attrib.get("href", "") if link_el is not None else "").strip()
                     raw_desc = it.findtext(f"{ns}summary", "") or it.findtext(f"{ns}content", "") or ""
                     summary = clean_html(raw_desc)
-                    img_url = extract_image_url(it, raw_desc)
+                    img_url = extract_image_url(it, html.unescape(raw_desc))
                 else:
                     title = clean_html(it.findtext("title", ""))
                     link = (it.findtext("link", "") or "").strip()
@@ -331,7 +376,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     clean_d = clean_html(raw_desc)
                     clean_e = clean_html(encoded_desc)
                     summary = clean_d if len(clean_d) >= 60 else (clean_e or clean_d)
-                    img_url = extract_image_url(it, encoded_desc + " " + raw_desc)
+                    img_url = extract_image_url(it, html.unescape(encoded_desc + " " + raw_desc))
 
                 summary = re.sub(r"ادامه مطلب.*", "", summary).strip()
                 summary = re.sub(r"The post .*? appeared first on .*", "", summary, flags=re.IGNORECASE).strip()
@@ -350,8 +395,8 @@ def fetch_tech_auto_news(limit: int = 12):
 
                 sc = story_score(title)
                 if lang == "en":
-                    fa_title = translate_en_to_fa(title)
-                    fa_sum = translate_en_to_fa(summary[:240])
+                    fa_title = translate_en_to_fa(title, is_title=True)
+                    fa_sum = translate_en_to_fa(summary[:260], is_title=False)
                     if not fa_title:
                         continue
                     title = fa_title
@@ -360,8 +405,9 @@ def fetch_tech_auto_news(limit: int = 12):
                 stories.append({
                     "category": cat,
                     "source": source_name,
-                    "title": title,
-                    "summary": summary[:220] + ("..." if len(summary) > 220 else ""),
+                    "lang": lang,
+                    "title": polish_fa_text(title),
+                    "summary": smart_trim_summary(summary, max_chars=185),
                     "link": link,
                     "img_url": img_url,
                     "score": sc,
@@ -369,8 +415,8 @@ def fetch_tech_auto_news(limit: int = 12):
         except Exception as exc:
             print(f"Feed error ({source_name}): {exc}")
 
-    # Sort by relevance score (highest first) while keeping balanced mix
-    stories.sort(key=lambda s: s.get("score", 0), reverse=True)
+    # Sort by international priority + relevance score, keeping balanced category mix
+    stories.sort(key=lambda s: (1 if s.get("lang") == "en" else 0, s.get("score", 0)), reverse=True)
     picked = []
     used_cats = set()
     for st in stories:
@@ -670,7 +716,7 @@ def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str 
         data = {"chat_id": chat_id}
         if caption:
             data["caption"] = caption[:1024]
-        r = requests.post(url, data=data, files={"photo": f}, timeout=25)
+        r = requests.post(url, data=data, files={"photo": f}, timeout=60)
     return r.json()
 
 
