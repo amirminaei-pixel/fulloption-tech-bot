@@ -868,7 +868,8 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         proc.stdin.close()
     except Exception:
         pass
-    _, err = proc.communicate()
+    err = proc.stderr.read() if proc.stderr else b""
+    proc.wait()
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {err.decode('utf-8', errors='ignore')[-300:]}")
     return out_mp4
