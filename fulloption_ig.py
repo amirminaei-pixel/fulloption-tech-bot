@@ -199,6 +199,12 @@ def category_color(cat: str):
     return ACCENT_GOLD
 
 
+def _kw_match(t: str, kw: str) -> bool:
+    if kw.isascii() and len(kw) <= 4:
+        return bool(re.search(rf"\b{re.escape(kw)}\b", t))
+    return kw in t
+
+
 def classify_category(default_cat: str, title: str) -> str:
     t = title.lower()
     auto_kw = [
@@ -215,11 +221,11 @@ def classify_category(default_cat: str, title: str) -> str:
         "آیفون", "سامسونگ", "گلکسی", "پیکسل", "گوشی", "موبایل", "اندروید", "ios", "اپل", "هواوی", "آنر", "پهپاد", "لپ‌تاپ", "انویدیا",
         "iphone", "ipad", "macbook", "apple", "samsung", "galaxy", "pixel", "android", "xiaomi", "nvidia", "drone",
     ]
-    if any(k in t for k in auto_kw):
+    if any(_kw_match(t, k) for k in auto_kw):
         return "خودرو"
-    if any(k in t for k in ai_kw):
+    if any(_kw_match(t, k) for k in ai_kw):
         return "هوش مصنوعی"
-    if any(k in t for k in mobile_kw):
+    if any(_kw_match(t, k) for k in mobile_kw):
         return "موبایل"
     return default_cat
 
