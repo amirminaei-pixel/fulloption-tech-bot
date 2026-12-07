@@ -65,16 +65,22 @@ TECH_AUTO_FEEDS = [
     # International English feeds (auto-translated to Persian)
     ("تکنولوژی و موبایل", "The Verge", "https://www.theverge.com/rss/index.xml", "en"),
     ("موبایل", "9to5Mac", "https://9to5mac.com/feed/", "en"),
+    ("موبایل", "9to5Google", "https://9to5google.com/feed/", "en"),
+    ("موبایل", "MacRumors", "https://feeds.macrumors.com/MacRumors-All", "en"),
+    ("موبایل", "GSMArena", "https://www.gsmarena.com/rss-news-reviews.php3", "en"),
     ("خودرو", "Electrek", "https://electrek.co/feed/", "en"),
     ("خودرو", "Motor1", "https://www.motor1.com/rss/news/all/", "en"),
+    ("خودرو", "Carscoops", "https://www.carscoops.com/feed/", "en"),
+    ("خودرو", "InsideEVs", "https://insideevs.com/rss/news/all/", "en"),
     ("هوش مصنوعی", "TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/", "en"),
-    ("موبایل", "GSMArena", "https://www.gsmarena.com/rss-news-reviews.php3", "en"),
+    ("هوش مصنوعی", "The Decoder", "https://the-decoder.com/feed/", "en"),
     # Persian feeds
     ("خودرو", "پدال", "https://www.pedal.ir/feed/", "fa"),
     ("هوش مصنوعی", "دیجیاتو", "https://digiato.com/topic/tech/artificial-intelligence/feed", "fa"),
     ("تکنولوژی و موبایل", "زومیت", "https://www.zoomit.ir/feed/", "fa"),
     ("تکنولوژی و موبایل", "دیجیاتو", "https://digiato.com/feed", "fa"),
     ("گجت و موبایل", "گجت‌نیوز", "https://gadgetnews.net/feed/", "fa"),
+    ("تکنولوژی و موبایل", "سخت‌افزارمگ", "https://sakhtafzarmag.com/feed/", "fa"),
 ]
 
 
