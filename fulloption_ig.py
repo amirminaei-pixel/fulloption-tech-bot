@@ -227,8 +227,8 @@ BLOCK_KEYWORDS = [
     "کمبود گاز", "وزیر کشور", "دادگاه", "پرونده‌ها", "تصفیه آب", "فرونشست",
     "وردپرس", "طراحی سایت", "وایس سیتی", "gta", "لیست قیمت لپ‌تاپ", "فروش فوری",
     "بانک مرکزی استرالیا", "تشکیل کارگروه", "best deals", "discount", "save $",
-    "physics", "quantum", "black hole", "nasa", "mars rover", "asteroid",
-    "فیزیک", "ناسا", "مریخ", "سیاهچاله", "کهکشان", "کنگره", "congress", "senate", "lawsuit",
+    "physics", "quantum", "black hole", "asteroid",
+    "فیزیک", "سیاهچاله", "کهکشان", "کنگره", "congress", "senate",
 ]
 
 BOOST_KEYWORDS = [
