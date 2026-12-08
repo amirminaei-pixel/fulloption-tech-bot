@@ -734,6 +734,35 @@ def trending_audio_hint(category: str) -> str:
     return "🎵 پیشنهاد موزیک ترند اینستاگرام: Lo-Fi Tech Beat / Upbeat Electronic / Minimal Synth (در Reels می‌توانید موزیک ترند اضافه کنید)"
 
 
+VIRAL_HOOKS = {
+    "خودرو": [
+        "هیچکس راجب این موضوع بهت نمی‌گه...",
+        "قبل از اینکه ماشین بخری اینو ببین!",
+        "شرط می‌بندم اینو نمی‌دونستی...",
+        "باور نمی‌کنید اگه بگم...",
+    ],
+    "هوش مصنوعی": [
+        "شرط می‌بندم این قابلیت AI رو نمی‌دونستی!",
+        "رازی که در مورد هوش مصنوعی باید بدونی...",
+        "باور نمی‌کنید اگه بگم...",
+        "یه ترفند باحال که کارتو جلو می‌ندازه:",
+    ],
+    "موبایل": [
+        "ترفندهایی که راجب گوشیت نمی‌دونی!",
+        "قبل از اینکه گوشی بخری اینو ببین!",
+        "ضرر می‌کنی اگه اینو ندونی...",
+        "شرط می‌بندم این قابلیتو نمی‌دونستی...",
+    ],
+}
+
+
+def pick_viral_hook(category: str) -> str:
+    for key, hooks in VIRAL_HOOKS.items():
+        if key in category or (key == "هوش مصنوعی" and "هوش" in category):
+            return random.choice(hooks)
+    return random.choice(["شرط می‌بندم نمی‌دونستی...", "باور نمی‌کنید اگه بگم...", "ضرر می‌کنی اگه اینو ندونی..."])
+
+
 def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = ""):
     """Build a 12-second 1080x1920 (9:16) H.264 MP4 Reel with Ken Burns motion, waveform, and music."""
     W, H = 1080, 1920
@@ -858,7 +887,21 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         return frame
 
     # Save first frame (never black!) as crisp Reel cover
-    first_frame = render_frame(0)
+    hook_txt = pick_viral_hook(story["category"])
+    font_hook = load_font("Vazirmatn-Bold.ttf", 30)
+
+    def render_frame_with_hook(fi: int) -> Image.Image:
+        fr = render_frame(fi)
+        if fi / FPS < 4.0:
+            d = ImageDraw.Draw(fr)
+            hb = d.textbbox((0, 0), fa(hook_txt), font=font_hook)
+            hw = (hb[2] - hb[0]) + 44
+            hx = W - margin - hw
+            d.rounded_rectangle([hx, 268, W - margin, 312], radius=14, fill=ACCENT_GOLD)
+            d.text((hx + 22, 273), fa(hook_txt), font=font_hook, fill=(10, 14, 24))
+        return fr
+
+    first_frame = render_frame_with_hook(0)
     if cover_out:
         first_frame.save(cover_out, quality=95)
 
@@ -880,7 +923,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     try:
         proc.stdin.write(first_frame.tobytes())
         for fi in range(1, TOTAL_FRAMES):
-            proc.stdin.write(render_frame(fi).tobytes())
+            proc.stdin.write(render_frame_with_hook(fi).tobytes())
         proc.stdin.close()
     except Exception:
         pass
