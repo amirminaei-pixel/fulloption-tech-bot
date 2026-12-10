@@ -781,6 +781,66 @@ def pick_viral_hook(category: str) -> str:
     return random.choice(["شرط می‌بندم نمی‌دونستی...", "باور نمی‌کنید اگه بگم...", "ضرر می‌کنی اگه اینو ندونی..."])
 
 
+def _generate_elevenlabs_tts(text: str, out_mp3: str) -> tuple[float, list[tuple[float, float, str]]]:
+    """Generate multilingual Persian+English TTS via ElevenLabs with word timestamps."""
+    api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    if not api_key:
+        return 0.0, []
+    try:
+        import base64
+
+        voice_id = os.getenv("ELEVENLABS_VOICE_ID", "pNInz6obpgDQGcFmaJgB").strip()
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps"
+        r = requests.post(
+            url,
+            headers={"xi-api-key": api_key, "Content-Type": "application/json"},
+            json={
+                "text": text,
+                "model_id": "eleven_multilingual_v2",
+                "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+            },
+            timeout=30,
+        )
+        if r.status_code != 200:
+            print(f"ElevenLabs TTS error {r.status_code}: {r.text[:200]}")
+            return 0.0, []
+        data = r.json()
+        audio_b64 = data.get("audio_base64", "")
+        if not audio_b64:
+            return 0.0, []
+        with open(out_mp3, "wb") as f:
+            f.write(base64.b64decode(audio_b64))
+
+        align = data.get("alignment") or {}
+        chars = align.get("characters") or []
+        starts = align.get("character_start_times_seconds") or []
+        ends = align.get("character_end_times_seconds") or []
+
+        timings = []
+        curr_word = []
+        w_start = None
+        w_end = 0.0
+        for ch, st, en in zip(chars, starts, ends):
+            if ch.isspace():
+                if curr_word and w_start is not None:
+                    timings.append((w_start, w_end, "".join(curr_word)))
+                curr_word = []
+                w_start = None
+            else:
+                if w_start is None:
+                    w_start = st
+                w_end = en
+                curr_word.append(ch)
+        if curr_word and w_start is not None:
+            timings.append((w_start, w_end, "".join(curr_word)))
+
+        total_dur = max(ends) if ends else (timings[-1][1] if timings else 0.0)
+        return float(total_dur), timings
+    except Exception as exc:
+        print(f"ElevenLabs TTS failed: {exc}")
+        return 0.0, []
+
+
 def _generate_persian_tts(text: str, out_mp3: str) -> list[tuple[float, float, str]]:
     """Generate Persian TTS voiceover via edge-tts and return [(start_sec, end_sec, word), ...]."""
     try:
@@ -937,8 +997,12 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     font_sub = load_font("Vazirmatn-Bold.ttf", 36)
 
     tts_mp3 = out_mp4 + ".tts.mp3"
-    word_timings = []
-    has_tts = False
+    tts_text = f"{story['title']}. {story['summary']}"
+    tts_dur, word_timings = _generate_elevenlabs_tts(tts_text, tts_mp3)
+    has_tts = bool(word_timings and os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 1000)
+    if has_tts and tts_dur > 0:
+        DURATION = max(12, min(22, int(math.ceil(tts_dur + 2.6))))
+        TOTAL_FRAMES = FPS * DURATION
 
     def _draw_active_subtitle(fr: Image.Image, sec: float):
         if not word_timings or sec >= 9.2:

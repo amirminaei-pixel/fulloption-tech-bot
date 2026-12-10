@@ -62,6 +62,7 @@ jobs:
           FULLOPTION_CHAT_ID: ${{ secrets.FULLOPTION_CHAT_ID }}
           FULLOPTION_CHANNEL_ID: "@fulloption_tech"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           INPUT_COUNT: ${{ github.event.inputs.count }}
           INPUT_SEND_REEL: ${{ github.event.inputs.send_reel_cover }}
           INPUT_REEL_ONLY: ${{ github.event.inputs.reel_only }}
