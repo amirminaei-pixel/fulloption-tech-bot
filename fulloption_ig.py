@@ -778,6 +778,33 @@ def pick_viral_hook(category: str) -> str:
     return random.choice(["شرط می‌بندم نمی‌دونستی...", "باور نمی‌کنید اگه بگم...", "ضرر می‌کنی اگه اینو ندونی..."])
 
 
+def _generate_persian_tts(text: str, out_mp3: str) -> list[tuple[float, float, str]]:
+    """Generate Persian TTS voiceover via edge-tts and return [(start_sec, end_sec, word), ...]."""
+    try:
+        import asyncio
+        import edge_tts
+
+        async def _run():
+            comm = edge_tts.Communicate(text, voice="fa-IR-DilaraNeural", rate="+5%")
+            timings = []
+            with open(out_mp3, "wb") as f:
+                async for chunk in comm.stream():
+                    if chunk["type"] == "audio":
+                        f.write(chunk["data"])
+                    elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
+                        st = chunk["offset"] / 10_000_000.0
+                        dur = chunk["duration"] / 10_000_000.0
+                        w = (chunk.get("text") or "").strip()
+                        if w:
+                            timings.append((st, st + max(dur, 0.2), w))
+            return timings
+
+        return asyncio.run(_run())
+    except Exception as exc:
+        print(f"TTS skipped (fallback to music only): {exc}")
+        return []
+
+
 def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = ""):
     """Build a 12-second 1080x1920 (9:16) H.264 MP4 Reel with Ken Burns motion, waveform, and music."""
     W, H = 1080, 1920
@@ -904,16 +931,57 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     # Save first frame (never black!) as crisp Reel cover
     hook_txt = pick_viral_hook(story["category"])
     font_hook = load_font("Vazirmatn-Bold.ttf", 30)
+    font_sub = load_font("Vazirmatn-Bold.ttf", 36)
+
+    tts_mp3 = out_mp4 + ".tts.mp3"
+    tts_text = f"{story['title']}. {story['summary']}"
+    word_timings = _generate_persian_tts(tts_text, tts_mp3)
+    has_tts = bool(word_timings and os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 1000)
+
+    def _draw_active_subtitle(fr: Image.Image, sec: float):
+        if not word_timings or sec >= 9.2:
+            return
+        active_idx = -1
+        for wi, (ws, we, _) in enumerate(word_timings):
+            if ws <= sec <= we + 0.15:
+                active_idx = wi
+                break
+        if active_idx < 0:
+            return
+        win_start = max(0, active_idx - 2)
+        win_end = min(len(word_timings), active_idx + 3)
+        chunk_words = [word_timings[k][2] for k in range(win_start, win_end)]
+        d = ImageDraw.Draw(fr)
+        # Render RTL: rightmost word first
+        widths = []
+        for w in chunk_words:
+            wb = d.textbbox((0, 0), fa(w), font=font_sub)
+            widths.append((wb[2] - wb[0]) + 18)
+        total_w = sum(widths) + 12 * (len(chunk_words) - 1)
+        x = (W + total_w) // 2
+        y = 1430
+        for idx_in_win, w in enumerate(chunk_words):
+            ww = widths[idx_in_win]
+            x -= ww
+            is_curr = (win_start + idx_in_win) == active_idx
+            if is_curr:
+                d.rounded_rectangle([x - 6, y - 6, x + ww - 12, y + 54], radius=12, fill=ACCENT_CYAN)
+                d.text((x, y), fa(w), font=font_sub, fill=(10, 14, 24))
+            else:
+                d.text((x, y), fa(w), font=font_sub, fill=TEXT_WHITE)
+            x -= 12
 
     def render_frame_with_hook(fi: int) -> Image.Image:
         fr = render_frame(fi)
-        if fi / FPS < 4.0:
+        sec = fi / FPS
+        if sec < 4.0:
             d = ImageDraw.Draw(fr)
             hb = d.textbbox((0, 0), fa(hook_txt), font=font_hook)
             hw = (hb[2] - hb[0]) + 44
             hx = W - margin - hw
             d.rounded_rectangle([hx, 268, W - margin, 312], radius=14, fill=ACCENT_GOLD)
             d.text((hx + 22, 273), fa(hook_txt), font=font_hook, fill=(10, 14, 24))
+        _draw_active_subtitle(fr, sec)
         return fr
 
     first_frame = render_frame_with_hook(0)
@@ -927,7 +995,16 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{W}x{H}", "-r", str(FPS), "-i", "pipe:0",
     ]
-    if audio_path:
+    if has_tts and audio_path:
+        cmd += [
+            "-i", tts_mp3,
+            "-stream_loop", "-1", "-i", audio_path,
+            "-filter_complex", "[1:a]volume=1.0[v];[2:a]volume=0.18[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+            "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "128k", "-shortest",
+        ]
+    elif has_tts:
+        cmd += ["-i", tts_mp3, "-c:a", "aac", "-b:a", "128k", "-shortest"]
+    elif audio_path:
         cmd += ["-stream_loop", "-1", "-i", audio_path, "-c:a", "aac", "-b:a", "128k", "-shortest"]
     cmd += [
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
