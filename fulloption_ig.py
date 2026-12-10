@@ -281,8 +281,8 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
                 cand = gr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if cand:
                     return polish_fa_text(cand)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"Gemini translation error: {exc}")
     # 1. Try Google Translate GTX endpoint (fast on GitHub Actions)
     try:
         r = requests.get(
@@ -999,7 +999,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         cmd += [
             "-i", tts_mp3,
             "-stream_loop", "-1", "-i", audio_path,
-            "-filter_complex", "[1:a]volume=1.0[v];[2:a]volume=0.18[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+            "-filter_complex", "[1:a]volume=1.8[v];[2:a]volume=0.10[m];[v][m]amix=inputs=2:duration=first:normalize=0[aout]",
             "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "128k", "-shortest",
         ]
     elif has_tts:
@@ -1413,8 +1413,8 @@ def load_seen_stories() -> set:
             with open(SEEN_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return set(data if isinstance(data, list) else [])
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"Gemini translation error: {exc}")
     return set()
 
 
