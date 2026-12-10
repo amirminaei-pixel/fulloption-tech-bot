@@ -237,6 +237,8 @@ BLOCK_KEYWORDS = [
     "شرایط فروش", "پیش فروش", "ثبت نام خودرو",
     "physics", "quantum", "black hole", "asteroid",
     "فیزیک", "سیاهچاله", "کهکشان", "کنگره", "congress", "senate",
+    "ترامپ", "trump", "بایدن", "biden", "انتخابات", "election",
+    "سیاسی", "جنگ", "تحریم", "ارتباطات سلامت", "دانشگاه علامه",
 ]
 
 BOOST_KEYWORDS = [
