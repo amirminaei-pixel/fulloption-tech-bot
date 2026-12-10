@@ -274,8 +274,11 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
                 )
             gr = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
-                json={"contents": [{"parts": [{"text": prompt}]}]},
-                timeout=10,
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.3},
+                },
+                timeout=12,
             )
             if gr.status_code == 200:
                 cand = gr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -934,9 +937,8 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     font_sub = load_font("Vazirmatn-Bold.ttf", 36)
 
     tts_mp3 = out_mp4 + ".tts.mp3"
-    tts_text = f"{story['title']}. {story['summary']}"
-    word_timings = _generate_persian_tts(tts_text, tts_mp3)
-    has_tts = bool(word_timings and os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 1000)
+    word_timings = []
+    has_tts = False
 
     def _draw_active_subtitle(fr: Image.Image, sec: float):
         if not word_timings or sec >= 9.2:
