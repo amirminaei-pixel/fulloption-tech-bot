@@ -255,8 +255,21 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:
         try:
-            role = "تیتر خبری کوتاه، جذاب و ژورنالیستی فارسی" if is_title else "خلاصه خبری ۲ جمله‌ای روان و طبیعی فارسی"
-            prompt = f"این متن انگلیسی حوزه تکنولوژی/خودرو را به یک {role} ترجمه و بازنویسی کن (فقط متن فارسی نهایی را برگردان، نام برندهای انگلیسی مثل TSMC یا Apple را حفظ کن):\n\n{text}"
+            if is_title:
+                prompt = (
+                    "تو سردبیر پیج اینستاگرام تکنولوژی و خودرو @fulloption.tech هستی. "
+                    "این تیتر انگلیسی را به یک تیتر فارسی کوتاه (حداکثر ۱۰ کلمه)، جذاب، قلاب‌دار و کاملاً طبیعی "
+                    "(با لحن امروزی و خواندنی اینستاگرامی، نه ترجمه ماشینی و خشک) بازنویسی کن. "
+                    "نام برندها و مدل‌های معروف (مثل Apple، Tesla، TSMC، Galaxy) را دقیق بنویس و فقط متن تیتر نهایی را برگردان:\n\n"
+                    f"{text}"
+                )
+            else:
+                prompt = (
+                    "تو سردبیر پیج اینستاگرام تکنولوژی و خودرو @fulloption.tech هستی. "
+                    "این متن انگلیسی را به فارسی روان، صمیمی و امروزی (مناسب کپشن و اسلاید اینستاگرام، نه ترجمه تحت‌اللفظی و کتابی) "
+                    "در ۲ تا ۳ جمله کوتاه و جذاب خلاصه و بازنویسی کن. فقط متن فارسی نهایی را برگردان:\n\n"
+                    f"{text}"
+                )
             gr = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
                 json={"contents": [{"parts": [{"text": prompt}]}]},
