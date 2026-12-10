@@ -1430,6 +1430,9 @@ def main():
                 audio_tip = trending_audio_hint(story["category"])
                 rv = send_telegram_video(args.token, args.chat_id, reel_out, f"🎬 ریلز آماده اینستاگرام (9:16 + موزیک)\n{audio_tip}\n\n{caption}", cover_path=reel_cov)
                 print(f"Sent reel={rv.get('ok')}")
+                if args.channel_id:
+                    rc = send_telegram_video(args.token, args.channel_id, reel_out, caption, cover_path=reel_cov)
+                    print(f"Sent reel to channel ({args.channel_id})={rc.get('ok')}")
                 if rv.get("ok"):
                     seen_keys.add(re.sub(r"\W+", "", story["title"]))
         else:
