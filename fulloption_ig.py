@@ -997,12 +997,8 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     font_sub = load_font("Vazirmatn-Bold.ttf", 36)
 
     tts_mp3 = out_mp4 + ".tts.mp3"
-    tts_text = f"{story['title']}. {story['summary']}"
-    tts_dur, word_timings = _generate_elevenlabs_tts(tts_text, tts_mp3)
-    has_tts = bool(word_timings and os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 1000)
-    if has_tts and tts_dur > 0:
-        DURATION = max(12, min(22, int(math.ceil(tts_dur + 2.6))))
-        TOTAL_FRAMES = FPS * DURATION
+    word_timings = []
+    has_tts = False
 
     def _draw_active_subtitle(fr: Image.Image, sec: float):
         if not word_timings or sec >= 9.2:
