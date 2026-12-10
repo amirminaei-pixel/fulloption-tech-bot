@@ -1354,6 +1354,7 @@ def main():
     parser = argparse.ArgumentParser(description="FullOption Instagram Generator")
     parser.add_argument("--token", default=os.getenv("BOT_TOKEN", ""), help="Telegram Bot Token")
     parser.add_argument("--chat-id", default=os.getenv("FULLOPTION_CHAT_ID", ""), help="Target Telegram Chat ID")
+    parser.add_argument("--channel-id", default=os.getenv("FULLOPTION_CHANNEL_ID", ""), help="Optional public Telegram channel (e.g. @fulloption_tech)")
     parser.add_argument("--with-logo", action="store_true", help="Also generate & send profile logo")
     parser.add_argument("--with-global", action="store_true", help="Prioritize international English feeds")
     parser.add_argument("--with-reels", action="store_true", help="Reserved for Reel video generation")
