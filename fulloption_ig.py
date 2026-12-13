@@ -239,6 +239,9 @@ BLOCK_KEYWORDS = [
     "فیزیک", "سیاهچاله", "کهکشان", "کنگره", "congress", "senate",
     "ترامپ", "trump", "بایدن", "biden", "انتخابات", "election",
     "سیاسی", "جنگ", "تحریم", "ارتباطات سلامت", "دانشگاه علامه",
+    "timberlake", "documentary", "apple tv", "netflix", "movie", "series", "film",
+    "area 51", "ufo", "alien", "border control", "judge", "lawsuit", "court",
+    "مستند", "فیلم", "سریال", "منطقه ۵۱", "قاضی", "دادگاه", "حمله سایبری",
 ]
 
 BOOST_KEYWORDS = [
@@ -318,7 +321,11 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
 
 def is_strong_story(title: str) -> bool:
     t = title.lower()
-    return not any(b in t for b in BLOCK_KEYWORDS)
+    if any(b in t for b in BLOCK_KEYWORDS):
+        return False
+    # Require pure match to Auto, Flagship Mobile, or AI (no generic entertainment/misc news)
+    core_check = classify_category("OTHER", title)
+    return core_check in ("خودرو", "موبایل", "هوش مصنوعی")
 
 
 def story_score(title: str) -> int:
