@@ -88,9 +88,9 @@ jobs:
             ARGS+=(--category "$INPUT_CATEGORY")
           fi
           python fulloption_ig.py "${ARGS[@]}"
-          # Twice a week (Saturday=6 and Tuesday=2 at 15:00 Tehran / 11:30 UTC), also build & send a 4-slide Carousel
+          # Four times a week (Sat=6, Mon=1, Wed=3, Fri=5 at 15:00 Tehran / 11:30 UTC), build & send a 4-slide Carousel
           DOW=$(date -u +%u)
-          if [ "${{ github.event.schedule }}" = "30 11 * * *" ] && { [ "$DOW" = "6" ] || [ "$DOW" = "2" ]; }; then
+          if [ "${{ github.event.schedule }}" = "30 11 * * *" ] && { [ "$DOW" = "6" ] || [ "$DOW" = "1" ] || [ "$DOW" = "3" ] || [ "$DOW" = "5" ]; }; then
             python fulloption_ig.py --carousel
           fi
 
