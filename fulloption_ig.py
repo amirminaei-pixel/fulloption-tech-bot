@@ -254,6 +254,44 @@ BOOST_KEYWORDS = [
 ]
 
 
+def translate_story_to_fa(title_en: str, summary_en: str) -> tuple:
+    """Translate & rewrite English headline + summary together into natural journalistic Persian."""
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            prompt = (
+                "تو سردبیر یک رسانه مدرن تکنولوژی، موبایل، خودرو و هوش مصنوعی در ایران هستی (مثل زومیت و دیجیاتو).\n"
+                "تیتر و خلاصه انگلیسی زیر را به فارسی کاملاً روان، طبیعی، جذاب و ژورنالیستی ترجمه و بازنویسی کن (ترجمه ماشینی و تحت‌اللفظی ممنوع!).\n"
+                "قوانین:\n"
+                "1. تیتر فارسی کوتاه، قلاب‌دار و کوبنده باشد (حداکثر ۱۲ کلمه).\n"
+                "2. خلاصه فارسی دقیقاً ۱ تا ۲ جمله کامل، روان و خوش‌خوان باشد (حداکثر ۱۸۰ کاراکتر).\n"
+                "3. نام برندهای معروف انگلیسی (مثل Apple, iPhone, Samsung, TSMC, OpenAI, Tesla) را حفظ کن یا استاندارد بنویس.\n"
+                "4. فقط یک JSON معتبر با کلیدهای \"title\" و \"summary\" برگردان.\n\n"
+                f"Title: {title_en[:240]}\nSummary: {summary_en[:360]}"
+            )
+            gr = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4},
+                },
+                timeout=20,
+            )
+            if gr.status_code == 200:
+                raw_txt = gr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                parsed = json.loads(raw_txt)
+                fa_t = polish_fa_text(parsed.get("title", ""))
+                fa_s = polish_fa_text(parsed.get("summary", ""))
+                if fa_t:
+                    return fa_t, (fa_s or fa_t)
+            else:
+                print(f"Gemini translate warning: HTTP {gr.status_code} {gr.text[:120]}")
+        except Exception as exc:
+            print(f"Gemini translate error: {exc}")
+
+    return translate_en_to_fa(title_en, is_title=True), translate_en_to_fa(summary_en[:260], is_title=False)
+
+
 def translate_en_to_fa(text: str, is_title: bool = False) -> str:
     if not text:
         return ""
@@ -442,8 +480,7 @@ def fetch_tech_auto_news(limit: int = 12):
 
                 sc = story_score(title)
                 if lang == "en":
-                    fa_title = translate_en_to_fa(title, is_title=True)
-                    fa_sum = translate_en_to_fa(summary[:260], is_title=False)
+                    fa_title, fa_sum = translate_story_to_fa(title, summary[:360])
                     if not fa_title:
                         continue
                     title = fa_title
