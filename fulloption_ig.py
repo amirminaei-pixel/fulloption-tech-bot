@@ -370,7 +370,10 @@ def is_strong_story(title: str) -> bool:
 
 def story_score(title: str) -> int:
     t = title.lower()
-    return sum(2 for k in BOOST_KEYWORDS if k in t)
+    tips_kw = ["ترفند", "آموزش", "مقایسه", "قابلیت", "چگونه", "چطور", "بهترین", "ابزار", "ویژگی", "tips", "tricks", "how to", "comparison", "hidden", "features", "guide", "vs"]
+    sc = sum(5 for k in tips_kw if k in t)
+    sc += sum(2 for k in BOOST_KEYWORDS if k in t and k not in tips_kw)
+    return sc
 
 
 def fetch_og_image(article_url: str) -> str:
@@ -915,10 +918,10 @@ def _generate_persian_tts(text: str, out_mp3: str) -> list[tuple[float, float, s
 
 
 def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = ""):
-    """Build a 12-second 1080x1920 (9:16) H.264 MP4 Reel with Ken Burns motion, waveform, and music."""
+    """Build an 8-second 1080x1920 (9:16) H.264 MP4 Reel with Ken Burns motion, waveform, and music."""
     W, H = 1080, 1920
     FPS = 24
-    DURATION = 12
+    DURATION = 8
     TOTAL_FRAMES = FPS * DURATION
     accent = category_color(story["category"])
     margin = 64
@@ -962,7 +965,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         frame = bg_full.copy()
 
         # Hero zoom (smooth Ken Burns 1.0 -> 1.12)
-        if hero_img is not None and sec < 9.2:
+        if hero_img is not None and sec < 6.4:
             box_w, box_h = W - 2 * margin, 640
             zoom = 1.0 + 0.12 * min(1.0, sec / 9.0)
             iw, ih = hero_img.size
@@ -987,7 +990,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         draw.rounded_rectangle([W - margin - pw, 196, W - margin, 252], radius=28, fill=(24, 34, 56), outline=accent, width=3)
         draw.text((W - margin - pw + 28, 205), cat_txt, font=font_cat, fill=accent)
 
-        if sec < 9.2:
+        if sec < 6.4:
             # Hero border
             draw.rounded_rectangle([margin, 320, W - margin, 960], radius=32, outline=accent, width=2)
             # Headline
@@ -998,7 +1001,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
                 draw.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_title, fill=TEXT_WHITE)
                 y += 80
 
-            if sec >= 4.0:
+            if sec >= 2.8:
                 # Scene 2: Summary card appears cleanly below headline
                 y += 18
                 for ln in wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3):
