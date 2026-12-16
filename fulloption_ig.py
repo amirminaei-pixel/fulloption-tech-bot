@@ -767,12 +767,7 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
         y += 56
 
     # Sticker Safe Zone box at bottom (above Instagram reply bar)
-    st_y1, st_y2 = 1490, 1660
-    draw.rounded_rectangle([margin + 40, st_y1, W - margin - 40, st_y2], radius=28, fill=(20, 28, 46), outline=accent, width=2)
-    font_st = load_font("Vazirmatn-Bold.ttf", 30)
-    st_txt = fa("جای استیکر نظرسنجی / ری‌اکشن اینستاگرام")
-    sb = draw.textbbox((0, 0), st_txt, font=font_st)
-    draw.text(((W - (sb[2] - sb[0])) // 2, st_y1 + 62), st_txt, font=font_st, fill=ACCENT_GOLD)
+    # Clean breathing room at bottom for optional native Instagram stickers
 
     img.save(out_path, quality=95)
     return out_path
