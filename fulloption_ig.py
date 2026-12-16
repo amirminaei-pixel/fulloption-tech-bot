@@ -1090,8 +1090,8 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
             hb = d.textbbox((0, 0), fa(hook_txt), font=font_hook)
             hw = (hb[2] - hb[0]) + 44
             hx = W - margin - hw
-            d.rounded_rectangle([hx, 268, W - margin, 312], radius=14, fill=ACCENT_GOLD)
-            d.text((hx + 22, 273), fa(hook_txt), font=font_hook, fill=(10, 14, 24))
+            d.rounded_rectangle([hx, 340, W - margin, 384], radius=14, fill=ACCENT_GOLD)
+            d.text((hx + 22, 345), fa(hook_txt), font=font_hook, fill=(10, 14, 24))
         _draw_active_subtitle(fr, sec)
         return fr
 
@@ -1452,8 +1452,8 @@ def build_carousel_slides(topic: dict, date_str: str, out_prefix: str) -> list:
 def build_ig_caption(story: dict) -> str:
     cat = story["category"]
     extra_tags = {
-        "خودرو": "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو #ماشین_باز",
-        "موبایل": "#موبایل #گوشی #آیفون #سامسونگ #شیائومی",
+        "خودرو": "#خودرو #ماشین #بازار_خودرو #اخبار_خودرو",
+        "موبایل": "#موبایل #گوشی #تکنولوژی #فناوری",
         "هوش مصنوعی": "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری",
     }.get(cat, "#تکنولوژی #فناوری #گجت_دیجیتال #اخبار_تکنولوژی")
 
@@ -1468,8 +1468,9 @@ def build_ig_caption(story: dict) -> str:
         f"{story['summary']}\n\n"
         f"{debate_hook}\n\n"
         f"🔖 ذخیره کن گم نشه و برای دوستات بفرست.\n"
-        f"📌 منبع: {story['source']}  |  🆔 @fulloption.tech\n\n"
-        f"#فول_آپشن #فول_اپشن {extra_tags}"
+        f"🚀 برای خبرها و ترفندهای روز @fulloption.tech رو فالو کن!\n"
+        f"📌 منبع: {story['source']}\n\n"
+        f"#فول_آپشن {extra_tags}"
     )
 
 
