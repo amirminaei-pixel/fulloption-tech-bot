@@ -303,8 +303,8 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
             if is_title:
                 prompt = (
                     "تو سردبیر پیج اینستاگرام تکنولوژی و خودرو @fulloption.tech هستی. "
-                    "این تیتر انگلیسی را به یک تیتر فارسی کوتاه (حداکثر ۱۰ کلمه)، جذاب، قلاب‌دار و کاملاً طبیعی "
-                    "(با لحن امروزی و خواندنی اینستاگرامی، نه ترجمه ماشینی و خشک) بازنویسی کن. "
+                    "این تیتر انگلیسی را به یک تیتر فارسی کوتاه (حداکثر ۹ کلمه)، کنجکاوکننده و متوقف‌کننده اسکرول "
+                    "(با لحن امروزی و جذاب اینستاگرامی، نه ترجمه خشک خبری) بازنویسی کن. "
                     "نام برندها و مدل‌های معروف (مثل Apple، Tesla، TSMC، Galaxy) را دقیق بنویس و فقط متن تیتر نهایی را برگردان:\n\n"
                     f"{text}"
                 )
@@ -1446,6 +1446,32 @@ def build_carousel_slides(topic: dict, date_str: str, out_prefix: str) -> list:
     return slides
 
 
+def generate_story_question(story: dict) -> str:
+    """Generate a short, topic-specific Persian question to boost real comments."""
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            prompt = (
+                f"تیتر: {story['title']}\nخلاصه: {story['summary']}\n\n"
+                "فقط یک سوال کوتاه، صمیمی و جذاب فارسی (حداکثر ۱۵ کلمه) برای انتهای کپشن اینستاگرام بنویس که مخاطب را تشویق به کامنت گذاشتن کند. فقط متن سوال را برگردان:"
+            )
+            gr = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.5},
+                },
+                timeout=10,
+            )
+            if gr.status_code == 200:
+                q = gr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if q:
+                    return f"💬 {q}"
+        except Exception:
+            pass
+    return "💬 شما نظرتون چیه؟ توی کامنت‌ها برامون بنویسید 👇"
+
+
 def build_ig_caption(story: dict) -> str:
     cat = story["category"]
     extra_tags = {
@@ -1454,11 +1480,7 @@ def build_ig_caption(story: dict) -> str:
         "هوش مصنوعی": "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری",
     }.get(cat, "#تکنولوژی #فناوری #گجت_دیجیتال #اخبار_تکنولوژی")
 
-    debate_hook = {
-        "خودرو": "💬 نظر شما چیه؟\n۱. موافق این مسیر و تکنولوژی جدید\n۲. هنوز طرفدار حس کلاسیک و قبلی\nفقط عددشو تو کامنت بنویس 👇",
-        "موبایل": "💬 به نظرتون:\n۱. واقعاً کاربردی و ارزش خرید داره\n۲. تغییر خاصی نسبت به نسل قبل نیست\nفقط عددشو تو کامنت بنویس 👇",
-        "هوش مصنوعی": "💬 به نظرتون این فناوری:\n۱. کارها رو خیلی جلو می‌ندازه\n۲. نگران‌کننده‌ست و ریسک داره\nفقط عددشو تو کامنت بنویس 👇",
-    }.get(cat, "💬 نظر شما چیه؟\n۱. کاربردی و آینده‌ساز\n۲. بیشتر جنبه تبلیغاتی داره\nفقط عددشو تو کامنت بنویس 👇")
+    debate_hook = generate_story_question(story)
 
     return (
         f"⚡ {story['title']}\n\n"
