@@ -590,7 +590,9 @@ def paste_hero_cover(canvas: Image.Image, hero_img: Image.Image, box: tuple, rad
     left = (nw - tw) // 2
     top = (nh - th) // 2
     cropped = resized.crop((left, top, left + tw, top + th))
-    cropped = ImageEnhance.Contrast(cropped).enhance(1.08)
+    cropped = ImageEnhance.Contrast(cropped).enhance(1.12)
+    cropped = ImageEnhance.Color(cropped).enhance(1.16)
+    cropped = ImageEnhance.Sharpness(cropped).enhance(1.18)
 
     # Darken bottom of hero image for readability
     grad = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
