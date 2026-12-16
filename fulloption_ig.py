@@ -327,6 +327,8 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
                 cand = gr.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if cand:
                     return polish_fa_text(cand)
+            else:
+                print(f"Gemini translation HTTP {gr.status_code}: {gr.text[:200]}")
         except Exception as exc:
             print(f"Gemini translation error: {exc}")
     # 1. Try Google Translate GTX endpoint (fast on GitHub Actions)
