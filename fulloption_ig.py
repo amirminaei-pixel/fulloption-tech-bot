@@ -665,7 +665,7 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
     draw.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
 
     # Headline (Right-aligned Persian)
-    font_title = load_font("Vazirmatn-ExtraBold.ttf", 46)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 52)
     title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=3)
     y = 716
     for line in title_lines:
@@ -673,18 +673,18 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
         lb = draw.textbbox((0, 0), shaped, font=font_title)
         lw = lb[2] - lb[0]
         draw.text((W - margin - lw, y), shaped, font=font_title, fill=TEXT_WHITE)
-        y += 76
+        y += 84
 
-    # Summary (Right-aligned Persian)
-    font_body = load_font("Vazirmatn-Regular.ttf", 32)
-    summary_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3)
-    y += 16
+    # Summary (Right-aligned Persian, kept concise for clean grid readability)
+    font_body = load_font("Vazirmatn-Regular.ttf", 34)
+    summary_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=2)
+    y += 18
     for line in summary_lines:
         shaped = fa(line)
         lb = draw.textbbox((0, 0), shaped, font=font_body)
         lw = lb[2] - lb[0]
         draw.text((W - margin - lw, y), shaped, font=font_body, fill=TEXT_MUTED)
-        y += 52
+        y += 56
 
     # Bottom Engagement & Brand Bar (2 clean non-overlapping rows or well-spaced)
     bar_y1, bar_y2 = 1175, 1295
