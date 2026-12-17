@@ -270,7 +270,7 @@ def translate_story_to_fa(title_en: str, summary_en: str) -> tuple:
                 f"Title: {title_en[:240]}\nSummary: {summary_en[:360]}"
             )
             gr = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4},
@@ -316,7 +316,7 @@ def translate_en_to_fa(text: str, is_title: bool = False) -> str:
                     f"{text}"
                 )
             gr = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.3},
@@ -1458,7 +1458,7 @@ def generate_story_question(story: dict) -> str:
                 "فقط یک سوال کوتاه، صمیمی و جذاب فارسی (حداکثر ۱۵ کلمه) برای انتهای کپشن اینستاگرام بنویس که مخاطب را تشویق به کامنت گذاشتن کند. فقط متن سوال را برگردان:"
             )
             gr = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.5},
