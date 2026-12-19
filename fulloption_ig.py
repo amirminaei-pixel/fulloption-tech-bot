@@ -1134,7 +1134,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         "-movflags", "+faststart", out_mp4,
     ]
 
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         proc.stdin.write(first_frame.tobytes())
         for fi in range(1, TOTAL_FRAMES):
@@ -1142,10 +1142,9 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         proc.stdin.close()
     except Exception:
         pass
-    err = proc.stderr.read() if proc.stderr else b""
     proc.wait()
     if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed: {err.decode('utf-8', errors='ignore')[-300:]}")
+        raise RuntimeError(f"ffmpeg failed with exit code {proc.returncode}")
     return out_mp4
 
 
