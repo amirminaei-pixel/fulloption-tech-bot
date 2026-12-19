@@ -931,8 +931,15 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     accent = category_color(story["category"])
     margin = 64
 
-    # Prepare full-bleed dark blurred backdrop + sharp hero card (no black bars!)
+    # Prepare full-bleed dark blurred backdrop + sharp hero card (never an empty black box!)
     hero_img = fetch_image(story.get("img_url", ""))
+    if hero_img is None:
+        fallback_name = "highlight_3_ai.jpg" if "هوش" in story["category"] else ("highlight_1_auto.jpg" if "خودرو" in story["category"] else "highlight_2_mobile.jpg")
+        fb_path = os.path.join(BASE_DIR, "logos", fallback_name)
+        if not os.path.exists(fb_path):
+            fb_path = os.path.join(BASE_DIR, "fulloption_logo.jpg")
+        if os.path.exists(fb_path):
+            hero_img = Image.open(fb_path).convert("RGB")
     if hero_img is not None:
         iw, ih = hero_img.size
         bg_scale = max(W / iw, H / ih)
