@@ -94,9 +94,15 @@ def fa(text: str) -> str:
 
 
 def polish_fa_text(text: str) -> str:
-    """Clean up machine-translation spacing and punctuation for natural Persian."""
+    """Clean up machine-translation spacing, typos, bracketed tags, and punctuation."""
     if not text:
         return ""
+    # Strip leftover RSS/editorial tags like [Images], [تصاویر], [تماشا کنید]
+    text = re.sub(r"\[(images?|watch|video|update|photos?|تصاویر|ویدیو|تماشا کنید|آپدیت|به‌روزرسانی)\]", "", text, flags=re.IGNORECASE)
+    # Fix common literal AI/brand translation mistakes
+    text = text.replace("اپن‌آی‌ال", "اپن‌آی‌ای").replace("اپن آی ال", "اپن‌آی‌ای")
+    text = text.replace("عوامل هوش مصنوعی", "ایجنت‌های هوش مصنوعی")
+    text = text.replace("تالارهای گفتمان پشتیبانی مشتری", "انجمن‌های پشتیبانی")
     text = re.sub(r"\bمی\s+", "می‌", text)
     text = re.sub(r"\bنمی\s+", "نمی‌", text)
     text = re.sub(r"\s+ها\b", "‌ها", text)
@@ -1373,6 +1379,20 @@ def build_carousel_slides(topic: dict, date_str: str, out_prefix: str) -> list:
         lb = d1.textbbox((0, 0), sh, font=font_sub)
         d1.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_sub, fill=TEXT_MUTED)
         y += 58
+
+    # Preview pill box in middle of Slide 1 so there is no awkward empty dark space
+    pts_preview = topic.get("points", [])
+    if pts_preview:
+        py = max(y + 42, 740)
+        box_bottom = min(1095, py + len(pts_preview[:3]) * 86 + 38)
+        d1.rounded_rectangle([margin, py, W - margin, box_bottom], radius=26, fill=(18, 25, 42), outline=BORDER_SUBTLE, width=2)
+        iy = py + 24
+        for p_title, _ in pts_preview[:3]:
+            sh_p = fa(p_title)
+            pb = d1.textbbox((0, 0), sh_p, font=font_cta)
+            d1.ellipse([W - margin - 46, iy + 14, W - margin - 28, iy + 32], fill=accent)
+            d1.text((W - margin - 62 - (pb[2] - pb[0]), iy + 4), sh_p, font=font_cta, fill=TEXT_WHITE)
+            iy += 82
 
     # Bottom swipe CTA bar
     d1.rounded_rectangle([margin, 1140, W - margin, 1245], radius=28, fill=BG_CARD, outline=accent, width=2)
