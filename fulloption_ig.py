@@ -969,10 +969,14 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         sec = fi / FPS
         frame = bg_full.copy()
 
-        # Hero zoom (smooth Ken Burns 1.0 -> 1.12)
+        # Hero zoom: fast Zoom Punch in first 0.5s (1.22 -> 1.04), then smooth push-in (1.04 -> 1.14)
         if hero_img is not None and sec < 6.4:
-            box_w, box_h = W - 2 * margin, 640
-            zoom = 1.0 + 0.12 * min(1.0, sec / 9.0)
+            box_w, box_h = W - 2 * margin, 620
+            if sec < 0.5:
+                ease = 1.0 - (1.0 - sec / 0.5) ** 2
+                zoom = 1.22 - 0.18 * ease
+            else:
+                zoom = 1.04 + 0.10 * min(1.0, (sec - 0.5) / 5.9)
             iw, ih = hero_img.size
             sc = max(box_w / iw, box_h / ih) * zoom
             rw, rh = int(iw * sc), int(ih * sc)
@@ -981,39 +985,42 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
             cropped = rz.crop((cx, cy, cx + box_w, cy + box_h))
             mask = Image.new("L", (box_w, box_h), 0)
             ImageDraw.Draw(mask).rounded_rectangle([0, 0, box_w, box_h], radius=32, fill=255)
-            frame.paste(cropped, (margin, 320), mask)
+            frame.paste(cropped, (margin, 330), mask)
 
         draw = ImageDraw.Draw(frame)
 
-        # Header
-        has_logo = paste_mini_logo(frame, (margin, 195), size=58)
-        draw.text((margin + (74 if has_logo else 0), 206), "@FULLOPTION.TECH", font=font_brand, fill=ACCENT_CYAN)
+        # Header inside IG Safe Zone (top-left logo + handle, category pill clear of top-right IG Reel icon)
+        has_logo = paste_mini_logo(frame, (margin, 210), size=56)
+        draw.text((margin + (72 if has_logo else 0), 220), "@FULLOPTION.TECH", font=font_brand, fill=ACCENT_CYAN)
 
         cat_txt = fa(story["category"])
         cb = draw.textbbox((0, 0), cat_txt, font=font_cat)
-        pw = (cb[2] - cb[0]) + 56
-        draw.rounded_rectangle([W - margin - pw, 196, W - margin, 252], radius=28, fill=(24, 34, 56), outline=accent, width=3)
-        draw.text((W - margin - pw + 28, 205), cat_txt, font=font_cat, fill=accent)
+        pw = (cb[2] - cb[0]) + 52
+        cat_right = W - margin - 24
+        draw.rounded_rectangle([cat_right - pw, 210, cat_right, 264], radius=27, fill=(24, 34, 56), outline=accent, width=3)
+        draw.text((cat_right - pw + 26, 219), cat_txt, font=font_cat, fill=accent)
 
         if sec < 6.4:
             # Hero border
-            draw.rounded_rectangle([margin, 320, W - margin, 960], radius=32, outline=accent, width=2)
-            # Headline
-            y = 1010
-            for ln in wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=3):
+            draw.rounded_rectangle([margin, 330, W - margin, 950], radius=32, outline=accent, width=2)
+            # Headline (staggered gentle slide-up on entry)
+            entry_off = int(28 * max(0.0, 1.0 - sec / 0.35))
+            y = 1000 + entry_off
+            for ln in wrap_fa_lines(story["title"], font_title, W - 2 * margin - 20, draw, max_lines=3):
                 sh = fa(ln)
                 lb = draw.textbbox((0, 0), sh, font=font_title)
-                draw.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_title, fill=TEXT_WHITE)
-                y += 80
+                draw.text((W - margin - 12 - (lb[2] - lb[0]), y), sh, font=font_title, fill=TEXT_WHITE)
+                y += 78
 
-            if sec >= 2.8:
-                # Scene 2: Summary card appears cleanly below headline
-                y += 18
-                for ln in wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3):
+            if sec >= 2.4:
+                # Dynamic Slide-Up Summary reveal
+                sum_off = int(34 * max(0.0, 1.0 - (sec - 2.4) / 0.35))
+                y += 16 + sum_off
+                for ln in wrap_fa_lines(story["summary"], font_body, W - 2 * margin - 20, draw, max_lines=3):
                     sh = fa(ln)
                     lb = draw.textbbox((0, 0), sh, font=font_body)
-                    draw.text((W - margin - (lb[2] - lb[0]), y), sh, font=font_body, fill=TEXT_MUTED)
-                    y += 54
+                    draw.text((W - margin - 12 - (lb[2] - lb[0]), y), sh, font=font_body, fill=TEXT_MUTED)
+                    y += 52
         else:
             # Scene 3: Brand Outro
             if logo_lg is not None:
