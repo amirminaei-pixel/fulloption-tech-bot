@@ -646,7 +646,7 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
     """Build 1080x1350 (4:5) Instagram feed post card."""
     W, H = 1080, 1350
     accent = category_color(story["category"])
-    bg_path = os.path.join(BASE_DIR, "assets", "bg_obsidian_3d.jpg")
+    bg_path = os.path.join(BASE_DIR, "assets", "bg_luxury_editorial.jpg")
     if os.path.exists(bg_path):
         img = Image.open(bg_path).convert("RGB").resize((W, H), Image.Resampling.LANCZOS)
     else:
