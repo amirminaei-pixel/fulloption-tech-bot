@@ -1,4 +1,5 @@
 import argparse
+import base64
 import datetime
 import html
 import io
@@ -427,6 +428,35 @@ def extract_image_url(item: ET.Element, raw_desc: str) -> str:
     return ""
 
 
+def generate_nano_banana_hero(story: dict):
+    """Generate a custom editorial hero image using Gemini Nano Banana 2.1 (google-genai Interactions API)."""
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_key:
+        return None
+    title_hint = story.get("title_en") or story.get("title", "")
+    cat = story.get("category", "تکنولوژی")
+    prompt = (
+        f"Create a dramatic, photorealistic 16:9 editorial technology photograph representing this {cat} news story: "
+        f"{title_hint}. Sleek dark obsidian studio lighting, subtle cyan, indigo, and warm gold rim highlights, "
+        f"shallow depth of field, Wired and Apple Keynote magazine aesthetic. "
+        f"Zero text, zero letters, zero watermarks, zero logos."
+    )
+    try:
+        from google import genai
+        client = genai.Client(api_key=gemini_key)
+        interaction = client.interactions.create(
+            model="gemini-nano-banana-2.1",
+            input=prompt,
+        )
+        out_img = getattr(interaction, "output_image", None)
+        if out_img and getattr(out_img, "data", None):
+            raw = base64.b64decode(out_img.data)
+            return Image.open(io.BytesIO(raw)).convert("RGB")
+    except Exception as exc:
+        print(f"Nano Banana hero generation skipped (fallback to RSS image): {exc}")
+    return None
+
+
 def fetch_image(url: str):
     if not url:
         return None
@@ -496,6 +526,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     continue
 
                 sc = story_score(title)
+                title_en = title if lang == "en" else ""
                 if lang == "en":
                     fa_title, fa_sum = translate_story_to_fa(title, summary[:360])
                     if not fa_title:
@@ -508,6 +539,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     "source": source_name,
                     "lang": lang,
                     "title": polish_fa_text(title),
+                    "title_en": title_en,
                     "summary": smart_trim_summary(summary, max_chars=300),
                     "link": link,
                     "img_url": img_url,
@@ -677,7 +709,7 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
 
     # Hero image area (or sleek card)
     hero_box = (margin, 132, W - margin, 650)
-    hero_img = fetch_image(story.get("img_url", ""))
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
     if hero_img is not None:
         paste_hero_cover(img, hero_img, hero_box, radius=28)
         draw.rounded_rectangle(hero_box, radius=28, outline=BORDER_SUBTLE, width=2)
@@ -766,7 +798,7 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
 
     # Hero image
     hero_box = (margin, 395, W - margin, 960)
-    hero_img = fetch_image(story.get("img_url", ""))
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
     if hero_img is not None:
         paste_hero_cover(img, hero_img, hero_box, radius=32)
         draw.rounded_rectangle(hero_box, radius=32, outline=BORDER_SUBTLE, width=2)
@@ -949,7 +981,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     margin = 64
 
     # Prepare full-bleed dark blurred backdrop + sharp hero card (never an empty black box!)
-    hero_img = fetch_image(story.get("img_url", ""))
+    hero_img = story.get("hero_img") or fetch_image(story.get("img_url", ""))
     if hero_img is None:
         fallback_name = "highlight_3_ai.jpg" if "هوش" in story["category"] else ("highlight_1_auto.jpg" if "خودرو" in story["category"] else "highlight_2_mobile.jpg")
         fb_path = os.path.join(BASE_DIR, "logos", fallback_name)
@@ -1618,6 +1650,7 @@ def main():
     parser.add_argument("--with-logo", action="store_true", help="Also generate & send profile logo")
     parser.add_argument("--with-global", action="store_true", help="Prioritize international English feeds")
     parser.add_argument("--with-reels", action="store_true", help="Reserved for Reel video generation")
+    parser.add_argument("--with-ai-images", action="store_true", help="Generate custom hero artwork via Gemini Nano Banana 2.1 when GEMINI_API_KEY is set")
     parser.add_argument("--with-carousel", action="store_true", help="Reserved for Carousel generation")
     parser.add_argument("--reel-cover", action="store_true", help="Send branded Reel cover")
     parser.add_argument("--reel-only", action="store_true", help="Only send Reel cover without daily news")
@@ -1679,6 +1712,11 @@ def main():
         return
 
     for idx, story in enumerate(stories[: args.count], start=1):
+        if args.with_ai_images and not story.get("hero_img"):
+            ai_hero = generate_nano_banana_hero(story)
+            if ai_hero is not None:
+                story["hero_img"] = ai_hero
+                print(f"Generated Nano Banana hero for: {story['title']}")
         caption = build_ig_caption(story)
         # Alternate formats cleanly when --with-reels is set so we NEVER duplicate the same story 3x
         if args.with_reels and idx % 2 == 0:
