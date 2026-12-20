@@ -11,7 +11,7 @@ on:
       count:
         description: 'Number of stories (posts + stories / reels) to generate'
         required: false
-        default: '3'
+        default: '6'
       send_reel_cover:
         description: 'Generate & send branded Reel cover to Telegram'
         type: boolean
@@ -70,7 +70,7 @@ jobs:
           INPUT_WITH_REELS: ${{ github.event.inputs.with_reels }}
           INPUT_CATEGORY: ${{ github.event.inputs.category }}
         run: |
-          COUNT="${INPUT_COUNT:-3}"
+          COUNT="${INPUT_COUNT:-6}"
           ARGS=(--count "$COUNT" --with-reels --with-carousel --with-global --with-ai-images)
           if [ "$INPUT_SEND_REEL" = "true" ]; then
             ARGS+=(--reel-cover)
