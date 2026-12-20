@@ -1527,9 +1527,9 @@ def build_ig_caption(story: dict) -> str:
     debate_hook = generate_story_question(story)
 
     return (
-        f"⚡ {story['title']}\n\n"
+        f"⚡ {story['title']}\n"
+        f"💬 {debate_hook}\n\n"
         f"{story['summary']}\n\n"
-        f"{debate_hook}\n\n"
         f"🔖 ذخیره کن گم نشه و برای دوستات بفرست.\n"
         f"🚀 برای خبرها و ترفندهای روز @fulloption.tech رو فالو کن!\n"
         f"📌 منبع: {story['source']}\n\n"
