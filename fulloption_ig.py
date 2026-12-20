@@ -683,9 +683,9 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
     # Accent bar above headline
     draw.rounded_rectangle([W - margin - 130, 686, W - margin, 696], radius=5, fill=accent)
 
-    # Headline (Right-aligned Persian)
-    font_title = load_font("Vazirmatn-ExtraBold.ttf", 52)
-    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=3)
+    # Headline (Right-aligned Persian, bold 2-line punchy cover)
+    font_title = load_font("Vazirmatn-ExtraBold.ttf", 56)
+    title_lines = wrap_fa_lines(story["title"], font_title, W - 2 * margin, draw, max_lines=2)
     y = 716
     for line in title_lines:
         shaped = fa(line)
