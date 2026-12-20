@@ -488,7 +488,7 @@ def fetch_tech_auto_news(limit: int = 12):
                 if not img_url and link:
                     img_url = fetch_og_image(link)
                 hero_check = fetch_image(img_url)
-                if hero_check is None or hero_check.width < 450:
+                if hero_check is None or hero_check.width < 800:
                     continue
 
                 sc = story_score(title)
