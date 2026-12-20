@@ -74,6 +74,8 @@ TECH_AUTO_FEEDS = [
     ("خودرو", "InsideEVs", "https://insideevs.com/rss/news/all/", "en"),
     ("هوش مصنوعی", "TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/", "en"),
     ("هوش مصنوعی", "The Decoder", "https://the-decoder.com/feed/", "en"),
+    ("هوش مصنوعی", "VentureBeat AI", "https://venturebeat.com/category/ai/feed/", "en"),
+    ("هوش مصنوعی", "MIT Tech Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed/", "en"),
     # Persian feeds
     ("خودرو", "پدال", "https://www.pedal.ir/feed/", "fa"),
     ("هوش مصنوعی", "دیجیاتو", "https://digiato.com/topic/tech/artificial-intelligence/feed", "fa"),
@@ -502,7 +504,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     "source": source_name,
                     "lang": lang,
                     "title": polish_fa_text(title),
-                    "summary": smart_trim_summary(summary, max_chars=185),
+                    "summary": smart_trim_summary(summary, max_chars=300),
                     "link": link,
                     "img_url": img_url,
                     "score": sc,
@@ -510,8 +512,15 @@ def fetch_tech_auto_news(limit: int = 12):
         except Exception as exc:
             print(f"Feed error ({source_name}): {exc}")
 
-    # Sort by international priority + relevance score, keeping balanced category mix
-    stories.sort(key=lambda s: (1 if s.get("lang") == "en" else 0, s.get("score", 0)), reverse=True)
+    # Sort by AI priority + international priority + relevance score, keeping balanced category mix
+    stories.sort(
+        key=lambda s: (
+            1 if s.get("category") == "هوش مصنوعی" else 0,
+            1 if s.get("lang") == "en" else 0,
+            s.get("score", 0),
+        ),
+        reverse=True,
+    )
     picked = []
     used_cats = set()
     for st in stories:
