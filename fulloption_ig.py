@@ -77,6 +77,7 @@ TECH_AUTO_FEEDS = [
     ("هوش مصنوعی", "VentureBeat AI", "https://venturebeat.com/category/ai/feed/", "en"),
     ("هوش مصنوعی", "MIT Tech Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed/", "en"),
     ("هوش مصنوعی", "Wired AI", "https://www.wired.com/feed/tag/ai/latest/rss", "en"),
+    ("هوش مصنوعی", "Hugging Face", "https://huggingface.co/blog/feed.xml", "en"),
     ("تکنولوژی و موبایل", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab", "en"),
     ("تکنولوژی و موبایل", "Engadget", "https://www.engadget.com/rss.xml", "en"),
     # Persian feeds
