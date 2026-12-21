@@ -1564,15 +1564,12 @@ def build_ig_caption(story: dict) -> str:
         "هوش مصنوعی": "#هوش_مصنوعی #تکنولوژی #چت_جی_پی_تی #فناوری",
     }.get(cat, "#تکنولوژی #فناوری #گجت_دیجیتال #اخبار_تکنولوژی")
 
-    debate_hook = generate_story_question(story)
+    debate_hook = generate_story_question(story).lstrip("💬 ").strip()
 
     return (
-        f"⚡ {story['title']}\n"
-        f"💬 {debate_hook}\n\n"
+        f"{story['title']}\n\n"
         f"{story['summary']}\n\n"
-        f"🔖 ذخیره کن گم نشه و برای دوستات بفرست.\n"
-        f"🚀 برای خبرها و ترفندهای روز @fulloption.tech رو فالو کن!\n"
-        f"📌 منبع: {story['source']}\n\n"
+        f"💬 {debate_hook}\n\n"
         f"#فول_آپشن {extra_tags}"
     )
 
