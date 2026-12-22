@@ -1700,6 +1700,9 @@ def main():
             )
             mg = send_telegram_media_group(args.token, args.chat_id, slides, cap_c)
             print("Sent carousel:", mg.get("ok"))
+            if args.channel_id:
+                mg_ch = send_telegram_media_group(args.token, args.channel_id, slides, cap_c)
+                print(f"Sent carousel to channel ({args.channel_id}):", mg_ch.get("ok"))
         return
 
     seen_keys = load_seen_stories()
@@ -1748,6 +1751,9 @@ def main():
                 r1 = send_telegram_photo(args.token, args.chat_id, post_out, f"📸 پست اینستاگرام (4:5)\n\n{caption}")
                 r2 = send_telegram_photo(args.token, args.chat_id, story_out, f"📱 استوری آماده اینستاگرام (9:16)\nسوژه: {story['title']}")
                 print(f"Sent post={r1.get('ok')} story={r2.get('ok')}")
+                if args.channel_id:
+                    r_ch = send_telegram_photo(args.token, args.channel_id, post_out, caption)
+                    print(f"Sent post to channel ({args.channel_id})={r_ch.get('ok')}")
                 if r1.get("ok"):
                     seen_keys.add(re.sub(r"\W+", "", story["title"]))
 
