@@ -13,7 +13,7 @@
 3. **تنظیم GitHub Secrets:**
    - در مخزن به مسیر `Settings` ⬅️ `Secrets and variables` ⬅️ `Actions` ⬅️ `New repository secret` بروید و این دو مورد را اضافه کنید:
      - **Name:** `BOT_TOKEN`  
-       **Value:** `9135458767:AAFip7zAr-CFJpKelMXxaF4oh-wy6zeTvfI`
+       **Value:** `<BOT_TOKEN_IN_GITHUB_SECRETS>`
      - **Name:** `FULLOPTION_CHAT_ID`  
        **Value:** `-1005661200404`
 
