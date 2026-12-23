@@ -1209,7 +1209,8 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     elif audio_path:
         cmd += ["-stream_loop", "-1", "-i", audio_path, "-c:a", "aac", "-b:a", "128k", "-shortest"]
     cmd += [
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
+        "-vf", "eq=contrast=1.06:saturation=1.08,fade=t=in:st=0:d=0.45,fade=t=out:st=7.5:d=0.5",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
         "-movflags", "+faststart", out_mp4,
     ]
 
