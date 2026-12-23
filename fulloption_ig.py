@@ -1726,8 +1726,12 @@ def main():
         cat_filtered = [s for s in stories if args.category in s["category"]]
         if cat_filtered:
             stories = cat_filtered
-    if not args.dry_run:
-        stories = [s for s in stories if re.sub(r"\W+", "", s["title"]) not in seen_keys]
+    stories = [
+        s for s in stories
+        if re.sub(r"\W+", "", s["title"]) not in seen_keys
+        and (not s.get("link") or s["link"] not in seen_keys)
+        and (not s.get("title_en") or re.sub(r"\W+", "", s["title_en"].lower()) not in seen_keys)
+    ]
     if not stories:
         print("No fresh unseen stories found; skipping to avoid duplicates.")
         return
@@ -1754,6 +1758,10 @@ def main():
                     print(f"Sent reel to channel ({args.channel_id})={rc.get('ok')}")
                 if rv.get("ok"):
                     seen_keys.add(re.sub(r"\W+", "", story["title"]))
+                    if story.get("link"):
+                        seen_keys.add(story["link"])
+                    if story.get("title_en"):
+                        seen_keys.add(re.sub(r"\W+", "", story["title_en"].lower()))
         else:
             post_out = os.path.join(BASE_DIR, f"fulloption_post_{idx}.jpg")
             story_out = os.path.join(BASE_DIR, f"fulloption_story_{idx}.jpg")
@@ -1769,6 +1777,10 @@ def main():
                     print(f"Sent post to channel ({args.channel_id})={r_ch.get('ok')}")
                 if r1.get("ok"):
                     seen_keys.add(re.sub(r"\W+", "", story["title"]))
+                    if story.get("link"):
+                        seen_keys.add(story["link"])
+                    if story.get("title_en"):
+                        seen_keys.add(re.sub(r"\W+", "", story["title_en"].lower()))
 
     if not args.dry_run:
         save_seen_stories(seen_keys)
