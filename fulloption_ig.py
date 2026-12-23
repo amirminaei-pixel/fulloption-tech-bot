@@ -69,10 +69,6 @@ TECH_AUTO_FEEDS = [
     ("موبایل", "9to5Google", "https://9to5google.com/feed/", "en"),
     ("موبایل", "MacRumors", "https://feeds.macrumors.com/MacRumors-All", "en"),
     ("موبایل", "GSMArena", "https://www.gsmarena.com/rss-news-reviews.php3", "en"),
-    ("خودرو", "Electrek", "https://electrek.co/feed/", "en"),
-    ("خودرو", "Motor1", "https://www.motor1.com/rss/news/all/", "en"),
-    ("خودرو", "Carscoops", "https://www.carscoops.com/feed/", "en"),
-    ("خودرو", "InsideEVs", "https://insideevs.com/rss/news/all/", "en"),
     ("هوش مصنوعی", "TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/", "en"),
     ("هوش مصنوعی", "The Decoder", "https://the-decoder.com/feed/", "en"),
     ("هوش مصنوعی", "VentureBeat AI", "https://venturebeat.com/category/ai/feed/", "en"),
@@ -82,7 +78,6 @@ TECH_AUTO_FEEDS = [
     ("تکنولوژی و موبایل", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab", "en"),
     ("تکنولوژی و موبایل", "Engadget", "https://www.engadget.com/rss.xml", "en"),
     # Persian feeds
-    ("خودرو", "پدال", "https://www.pedal.ir/feed/", "fa"),
     ("هوش مصنوعی", "دیجیاتو", "https://digiato.com/topic/tech/artificial-intelligence/feed", "fa"),
     ("تکنولوژی و موبایل", "زومیت", "https://www.zoomit.ir/feed/", "fa"),
     ("تکنولوژی و موبایل", "دیجیاتو", "https://digiato.com/feed", "fa"),
@@ -526,6 +521,8 @@ def fetch_tech_auto_news(limit: int = 12):
                     continue
                 seen_titles.add(norm)
                 cat = classify_category(default_cat, title)
+                if cat == "خودرو":
+                    continue
                 if not img_url and link:
                     img_url = fetch_og_image(link)
                 hero_check = fetch_image(img_url)
