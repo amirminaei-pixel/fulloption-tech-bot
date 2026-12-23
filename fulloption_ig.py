@@ -1721,17 +1721,15 @@ def main():
         return
 
     seen_keys = load_seen_stories()
-    stories = fetch_tech_auto_news(limit=max(args.count * 3, 12))
+    stories = fetch_tech_auto_news(limit=max(args.count * 6, 30))
     if args.category:
         cat_filtered = [s for s in stories if args.category in s["category"]]
         if cat_filtered:
             stories = cat_filtered
     if not args.dry_run:
-        fresh = [s for s in stories if re.sub(r"\W+", "", s["title"]) not in seen_keys]
-        if fresh:
-            stories = fresh
+        stories = [s for s in stories if re.sub(r"\W+", "", s["title"]) not in seen_keys]
     if not stories:
-        print("No stories found.")
+        print("No fresh unseen stories found; skipping to avoid duplicates.")
         return
 
     for idx, story in enumerate(stories[: args.count], start=1):
