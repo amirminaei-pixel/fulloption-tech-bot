@@ -830,7 +830,7 @@ def build_ig_story(story: dict, date_str: str, out_path: str):
 
     # Summary
     font_body = load_font("Vazirmatn-Regular.ttf", 34)
-    sum_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=3)
+    sum_lines = wrap_fa_lines(smart_trim_summary(story["summary"], max_chars=210), font_body, W - 2 * margin, draw, max_lines=4)
     y += 20
     for line in sum_lines:
         shaped = fa(line)
