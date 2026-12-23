@@ -431,7 +431,7 @@ def extract_image_url(item: ET.Element, raw_desc: str) -> str:
 
 
 def generate_nano_banana_hero(story: dict, timeout_sec: int = 45):
-    """Generate a custom editorial hero image using Gemini Nano Banana 2.1 with a hard timeout."""
+    """Generate a custom editorial hero image using Nano Banana 3 with automatic fallback to Nano Banana 2.1."""
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not gemini_key:
         return None
@@ -443,26 +443,27 @@ def generate_nano_banana_hero(story: dict, timeout_sec: int = 45):
         f"shallow depth of field, Wired and Apple Keynote magazine aesthetic. "
         f"Zero text, zero letters, zero watermarks, zero logos."
     )
-    def _call():
-        from google import genai
-        client = genai.Client(api_key=gemini_key, http_options={"timeout": timeout_sec * 1000})
-        interaction = client.interactions.create(
-            model="gemini-nano-banana-2.1",
-            input=prompt,
-        )
-        out_img = getattr(interaction, "output_image", None)
-        if out_img and getattr(out_img, "data", None):
-            raw = base64.b64decode(out_img.data)
-            return Image.open(io.BytesIO(raw)).convert("RGB")
-        return None
+    import concurrent.futures
+    from google import genai
 
-    try:
-        import concurrent.futures
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            fut = pool.submit(_call)
-            return fut.result(timeout=timeout_sec)
-    except Exception as exc:
-        print(f"Nano Banana hero skipped (fallback to RSS image): {exc}")
+    for model_name in ("gemini-nano-banana-3", "gemini-nano-banana-2.1"):
+        def _call(m=model_name):
+            client = genai.Client(api_key=gemini_key, http_options={"timeout": timeout_sec * 1000})
+            interaction = client.interactions.create(model=m, input=prompt)
+            out_img = getattr(interaction, "output_image", None)
+            if out_img and getattr(out_img, "data", None):
+                raw = base64.b64decode(out_img.data)
+                return Image.open(io.BytesIO(raw)).convert("RGB")
+            return None
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                img = pool.submit(_call).result(timeout=timeout_sec)
+                if img is not None:
+                    print(f"Nano Banana hero generated with {model_name}")
+                    return img
+        except Exception as exc:
+            print(f"Nano Banana ({model_name}) skipped: {exc}")
     return None
 
 
