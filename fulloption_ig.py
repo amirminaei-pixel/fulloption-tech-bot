@@ -1121,10 +1121,12 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
             x1 = bx0 + bi * (bar_w + gap)
             draw.rounded_rectangle([x1, 1590 - amp, x1 + bar_w, 1590 + amp], radius=6, fill=col)
 
-        # Progress bar
+        # Top & bottom progress bars for higher Watch Time
+        draw.rounded_rectangle([margin, 155, W - margin, 162], radius=4, fill=(35, 45, 70))
         draw.rounded_rectangle([margin, 1680, W - margin, 1688], radius=4, fill=(35, 45, 70))
         prog_w = int((W - 2 * margin) * t)
         if prog_w > 8:
+            draw.rounded_rectangle([margin, 155, margin + prog_w, 162], radius=4, fill=ACCENT_GOLD)
             draw.rounded_rectangle([margin, 1680, margin + prog_w, 1688], radius=4, fill=ACCENT_CYAN)
 
         return frame
@@ -1132,7 +1134,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     # Save first frame (never black!) as crisp Reel cover
     hook_txt = pick_viral_hook(story["category"])
     font_hook = load_font("Vazirmatn-Bold.ttf", 30)
-    font_sub = load_font("Vazirmatn-Bold.ttf", 36)
+    font_sub = load_font("Vazirmatn-ExtraBold.ttf", 44)
 
     tts_mp3 = out_mp4 + ".tts.mp3"
     word_timings = []
