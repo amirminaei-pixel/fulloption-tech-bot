@@ -539,8 +539,9 @@ def fetch_tech_auto_news(limit: int = 12):
 
                 sc = story_score(title)
                 title_en = title if lang == "en" else ""
+                rich_context = clean_e if len(clean_e) > len(summary) else summary
                 if lang == "en":
-                    fa_title, fa_sum = translate_story_to_fa(title, summary[:360])
+                    fa_title, fa_sum = translate_story_to_fa(title, rich_context[:900])
                     if not fa_title:
                         continue
                     title = fa_title
@@ -552,7 +553,7 @@ def fetch_tech_auto_news(limit: int = 12):
                     "lang": lang,
                     "title": polish_fa_text(title),
                     "title_en": title_en,
-                    "summary": smart_trim_summary(summary, max_chars=300),
+                    "summary": smart_trim_summary(summary, max_chars=420),
                     "link": link,
                     "img_url": img_url,
                     "score": sc,
