@@ -428,8 +428,8 @@ def extract_image_url(item: ET.Element, raw_desc: str) -> str:
     return ""
 
 
-def generate_nano_banana_hero(story: dict):
-    """Generate a custom editorial hero image using Gemini Nano Banana 2.1 (google-genai Interactions API)."""
+def generate_nano_banana_hero(story: dict, timeout_sec: int = 45):
+    """Generate a custom editorial hero image using Gemini Nano Banana 2.1 with a hard timeout."""
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not gemini_key:
         return None
@@ -441,9 +441,9 @@ def generate_nano_banana_hero(story: dict):
         f"shallow depth of field, Wired and Apple Keynote magazine aesthetic. "
         f"Zero text, zero letters, zero watermarks, zero logos."
     )
-    try:
+    def _call():
         from google import genai
-        client = genai.Client(api_key=gemini_key)
+        client = genai.Client(api_key=gemini_key, http_options={"timeout": timeout_sec * 1000})
         interaction = client.interactions.create(
             model="gemini-nano-banana-2.1",
             input=prompt,
@@ -452,8 +452,15 @@ def generate_nano_banana_hero(story: dict):
         if out_img and getattr(out_img, "data", None):
             raw = base64.b64decode(out_img.data)
             return Image.open(io.BytesIO(raw)).convert("RGB")
+        return None
+
+    try:
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(_call)
+            return fut.result(timeout=timeout_sec)
     except Exception as exc:
-        print(f"Nano Banana hero generation skipped (fallback to RSS image): {exc}")
+        print(f"Nano Banana hero skipped (fallback to RSS image): {exc}")
     return None
 
 
