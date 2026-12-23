@@ -250,15 +250,22 @@ BLOCK_KEYWORDS = [
     "timberlake", "documentary", "apple tv", "netflix", "movie", "series", "film",
     "area 51", "ufo", "alien", "border control", "judge", "lawsuit", "court",
     "مستند", "فیلم", "سریال", "منطقه ۵۱", "قاضی", "دادگاه", "حمله سایبری",
+    # Strict permanent automotive exclusion per GROWTH_PLAN.md
+    "خودرو", "ماشین", "تسلا", "ب‌ام‌و", "بی‌ام‌و", "بنز", "مرسدس", "تویوتا",
+    "پورشه", "فراری", "لامبورگینی", "فولکس", "هیوندای", "کیا", "فورد", "نیسان",
+    "پژو", "ایران‌خودرو", "سایپا", "شاسی‌بلند", "موتورسیکلت", "سایبرتراک",
+    "tesla", "bmw", "mercedes", "porsche", "ferrari", "lamborghini", "toyota",
+    "ford", "rivian", "lucid", "byd", "cybertruck", "electric vehicle", "suv",
+    "sedan", "volkswagen", "hyundai", "kia", "nissan", "motor1", "electrek",
 ]
 
 BOOST_KEYWORDS = [
     "ترفند", "آموزش", "مقایسه", "قابلیت", "چگونه", "چطور", "بهترین", "ابزار", "ویژگی",
-    "tips", "tricks", "how to", "comparison", "hidden", "features", "guide", "vs",
-    "مرسدس", "لامبورگینی", "تویوتا", "تسلا", "پورشه", "فولکس",
-    "گلکسی", "آیفون", "اپل", "سامسونگ", "انویدیا", "آمازون", "پهپاد",
-    "هوش مصنوعی", "ربات", "chatgpt", "gemini", "s27", "dji",
-    "apple", "iphone", "tesla", "mercedes", "porsche", "nvidia", "openai", "samsung", "galaxy", "ai",
+    "پرامپت", "رایگان", "اپن‌سورس", "ایجنت", "هوش مصنوعی", "چت‌جی‌پی‌تی", "chatgpt",
+    "gemini", "claude", "deepseek", "perplexity", "openai", "anthropic", "llm", "ai",
+    "tips", "tricks", "how to", "comparison", "hidden", "features", "guide", "vs", "prompt",
+    "free", "open source", "agent", "workflow",
+    "گلکسی", "آیفون", "اپل", "سامسونگ", "انویدیا", "apple", "iphone", "nvidia", "samsung", "galaxy",
 ]
 
 
