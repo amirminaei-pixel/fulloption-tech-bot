@@ -1104,7 +1104,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
             t_brand = fa("فول‌آپشن | FULLOPTION.TECH")
             bb = draw.textbbox((0, 0), t_brand, font=font_outro)
             draw.text(((W - (bb[2] - bb[0])) // 2, 920), t_brand, font=font_outro, fill=TEXT_WHITE)
-            t_cta = fa("برای خبرهای روز خودرو، موبایل و AI فالو کن 🔖")
+            t_cta = fa("برای ابزارهای کاربردی روزانه AI همین‌جا فالو کن")
             cb2 = draw.textbbox((0, 0), t_cta, font=font_cta)
             draw.text(((W - (cb2[2] - cb2[0])) // 2, 1020), t_cta, font=font_cta, fill=ACCENT_CYAN)
 
