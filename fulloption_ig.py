@@ -1093,7 +1093,7 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
                 # Dynamic Slide-Up Summary reveal
                 sum_off = int(34 * max(0.0, 1.0 - (sec - 2.4) / 0.35))
                 y += 16 + sum_off
-                for ln in wrap_fa_lines(story["summary"], font_body, W - 2 * margin - 20, draw, max_lines=3):
+                for ln in wrap_fa_lines(smart_trim_summary(story["summary"], max_chars=230), font_body, W - 2 * margin - 20, draw, max_lines=4):
                     sh = fa(ln)
                     lb = draw.textbbox((0, 0), sh, font=font_body)
                     draw.text((W - margin - 12 - (lb[2] - lb[0]), y), sh, font=font_body, fill=TEXT_MUTED)
