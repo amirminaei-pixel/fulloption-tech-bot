@@ -1174,6 +1174,15 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     tts_mp3 = out_mp4 + ".tts.mp3"
     word_timings = []
     has_tts = False
+    tts_text = f"{story['title']}. {story['summary']}"
+    if os.environ.get("ELEVENLABS_API_KEY"):
+        _, word_timings = _generate_elevenlabs_tts(tts_text, tts_mp3)
+        if os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 512:
+            has_tts = True
+    if not has_tts:
+        word_timings = _generate_persian_tts(tts_text, tts_mp3)
+        if os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 512:
+            has_tts = True
 
     def _draw_active_subtitle(fr: Image.Image, sec: float):
         if not word_timings or sec >= 9.2:
