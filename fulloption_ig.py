@@ -1600,28 +1600,39 @@ def build_ig_caption(story: dict) -> str:
 
 def send_telegram_photo(token: str, chat_id: str, photo_path: str, caption: str = ""):
     url = f"https://api.telegram.org/bot{token}/sendPhoto"
-    with open(photo_path, "rb") as f:
-        data = {"chat_id": chat_id}
-        if caption:
-            data["caption"] = caption[:1024]
-        r = requests.post(url, data=data, files={"photo": f}, timeout=60)
-    return r.json()
+    for attempt in range(3):
+        try:
+            with open(photo_path, "rb") as f:
+                data = {"chat_id": chat_id}
+                if caption:
+                    data["caption"] = caption[:1024]
+                r = requests.post(url, data=data, files={"photo": f}, timeout=60)
+            return r.json()
+        except Exception as exc:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
 
 
 def send_telegram_video(token: str, chat_id: str, video_path: str, caption: str = "", cover_path: str = ""):
     url = f"https://api.telegram.org/bot{token}/sendVideo"
-    files = {"video": open(video_path, "rb")}
-    if cover_path and os.path.exists(cover_path):
-        files["thumbnail"] = open(cover_path, "rb")
-    try:
-        data = {"chat_id": chat_id, "supports_streaming": "true", "width": 1080, "height": 1920}
-        if caption:
-            data["caption"] = caption[:1024]
-        r = requests.post(url, data=data, files=files, timeout=120)
-        return r.json()
-    finally:
-        for fp in files.values():
-            fp.close()
+    for attempt in range(3):
+        files = {"video": open(video_path, "rb")}
+        if cover_path and os.path.exists(cover_path):
+            files["thumbnail"] = open(cover_path, "rb")
+        try:
+            data = {"chat_id": chat_id, "supports_streaming": "true", "width": 1080, "height": 1920}
+            if caption:
+                data["caption"] = caption[:1024]
+            r = requests.post(url, data=data, files=files, timeout=120)
+            return r.json()
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+        finally:
+            for fp in files.values():
+                fp.close()
 
 
 def send_telegram_media_group(token: str, chat_id: str, photo_paths: list, caption: str = ""):
