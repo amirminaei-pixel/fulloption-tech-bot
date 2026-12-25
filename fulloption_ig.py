@@ -782,16 +782,16 @@ def build_ig_post(story: dict, date_str: str, out_path: str):
         draw.text((W - margin - lw, y), shaped, font=font_title, fill=TEXT_WHITE)
         y += 84
 
-    # Summary (Right-aligned Persian, kept concise for clean grid readability)
-    font_body = load_font("Vazirmatn-Regular.ttf", 34)
-    summary_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=2)
-    y += 18
+    # Summary (Right-aligned Persian, up to 4 lines so full news fits cleanly)
+    font_body = load_font("Vazirmatn-Regular.ttf", 32)
+    summary_lines = wrap_fa_lines(story["summary"], font_body, W - 2 * margin, draw, max_lines=4)
+    y += 14
     for line in summary_lines:
         shaped = fa(line)
         lb = draw.textbbox((0, 0), shaped, font=font_body)
         lw = lb[2] - lb[0]
         draw.text((W - margin - lw, y), shaped, font=font_body, fill=TEXT_MUTED)
-        y += 56
+        y += 52
 
     # Bottom Engagement & Brand Bar (2 clean non-overlapping rows or well-spaced)
     bar_y1, bar_y2 = 1175, 1295
