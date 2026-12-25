@@ -1174,15 +1174,6 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
     tts_mp3 = out_mp4 + ".tts.mp3"
     word_timings = []
     has_tts = False
-    tts_text = f"{story['title']}. {story['summary']}"
-    if os.environ.get("ELEVENLABS_API_KEY"):
-        _, word_timings = _generate_elevenlabs_tts(tts_text, tts_mp3)
-        if os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 512:
-            has_tts = True
-    if not has_tts:
-        word_timings = _generate_persian_tts(tts_text, tts_mp3)
-        if os.path.exists(tts_mp3) and os.path.getsize(tts_mp3) > 512:
-            has_tts = True
 
     def _draw_active_subtitle(fr: Image.Image, sec: float):
         if not word_timings or sec >= 9.2:
@@ -1276,8 +1267,15 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
             "-af", "highpass=f=80,acompressor=threshold=-18dB:ratio=3:attack=5:release=50,dynaudnorm=f=150:g=15,volume=1.8",
             "-c:a", "aac", "-b:a", "192k", "-shortest",
         ]
+    elif audio_path and sfx_path:
+        cmd += [
+            "-stream_loop", "-1", "-i", audio_path,
+            "-i", sfx_path,
+            "-filter_complex", "[1:a]volume=0.85[m];[2:a]volume=0.45[s];[m][s]amix=inputs=2:duration=first:normalize=0[aout]",
+            "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-shortest",
+        ]
     elif audio_path:
-        cmd += ["-stream_loop", "-1", "-i", audio_path, "-c:a", "aac", "-b:a", "128k", "-shortest"]
+        cmd += ["-stream_loop", "-1", "-i", audio_path, "-c:a", "aac", "-b:a", "192k", "-shortest"]
     cmd += [
         "-vf", "eq=contrast=1.06:saturation=1.08,fade=t=in:st=0:d=0.45,fade=t=out:st=7.5:d=0.5",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
