@@ -1236,11 +1236,20 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
         cmd += [
             "-i", tts_mp3,
             "-stream_loop", "-1", "-i", audio_path,
-            "-filter_complex", "[1:a]volume=1.8[v];[2:a]volume=0.10[m];[v][m]amix=inputs=2:duration=first:normalize=0[aout]",
-            "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "128k", "-shortest",
+            "-filter_complex", (
+                "[1:a]highpass=f=80,acompressor=threshold=-18dB:ratio=3:attack=5:release=50,"
+                "loudnorm=I=-14:TP=-1.5:LRA=7,volume=1.35[v];"
+                "[2:a]volume=0.05[m];"
+                "[v][m]amix=inputs=2:duration=first:normalize=0[aout]"
+            ),
+            "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-shortest",
         ]
     elif has_tts:
-        cmd += ["-i", tts_mp3, "-c:a", "aac", "-b:a", "128k", "-shortest"]
+        cmd += [
+            "-i", tts_mp3,
+            "-af", "highpass=f=80,acompressor=threshold=-18dB:ratio=3:attack=5:release=50,loudnorm=I=-14:TP=-1.5:LRA=7,volume=1.35",
+            "-c:a", "aac", "-b:a", "192k", "-shortest",
+        ]
     elif audio_path:
         cmd += ["-stream_loop", "-1", "-i", audio_path, "-c:a", "aac", "-b:a", "128k", "-shortest"]
     cmd += [
