@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FullOption.tech — Web Audio SFX Studio</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --border: #24304a;
+      --cyan: #22d3ee;
+      --purple: #a855f7;
+      --gold: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      display: flex; justify-content: center; min-height: 100vh;
+    }
+    .app { width: 100%; max-width: 760px; }
+    h1 { font-size: 1.5rem; margin: 0 0 6px; color: var(--cyan); }
+    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; margin-bottom: 16px;
+    }
+    .presets {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px; margin-bottom: 18px;
+    }
+    button {
+      cursor: pointer; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 14px; font-size: 0.92rem; font-weight: 600;
+      background: #1b2438; color: var(--text); transition: 0.15s;
+    }
+    button:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    button.active { background: var(--cyan); color: #0b0f19; border-color: var(--cyan); }
+    .btn-primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+    .btn-gold { background: var(--gold); border-color: var(--gold); color: #0b0f19; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+    .val { color: var(--cyan); font-weight: 700; float: left; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>🎛️ استودیو ساخت ساند افکت (Web Audio API)</h1>
+    <p class="sub">افکت صوتی بسازید، تنظیم کنید و مستقیم با فرمت WAV برای ریلزها دانلود کنید.</p>
+
+    <div class="card">
+      <div class="presets" id="presets">
+        <button class="active" data-preset="whoosh">💨 Whoosh / Sweep</button>
+        <button data-preset="pop">🫧 Pop / Bloop</button>
+        <button data-preset="impact">💥 Impact / Drop</button>
+        <button data-preset="ui">🖱️ UI Click</button>
+        <button data-preset="chime">✨ Tech Chime</button>
+        <button data-preset="riser">📈 Riser</button>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label>مدت زمان (ثانیه) <span class="val" id="durVal">0.6s</span></label>
+          <input type="range" id="duration" min="0.1" max="2.5" step="0.05" value="0.6" />
+        </div>
+        <div>
+          <label>فرکانس پایه (Hz) <span class="val" id="freqVal">420 Hz</span></label>
+          <input type="range" id="freq" min="60" max="1600" step="10" value="420" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="playBtn">▶ پخش پیش‌نمایش</button>
+        <button class="btn-gold" id="dlBtn">⬇ دانلود WAV</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentPreset = "whoosh";
+    const durEl = document.getElementById("duration");
+    const freqEl = document.getElementById("freq");
+    const durVal = document.getElementById("durVal");
+    const freqVal = document.getElementById("freqVal");
+
+    durEl.oninput = () => durVal.textContent = durEl.value + "s";
+    freqEl.oninput = () => freqVal.textContent = freqEl.value + " Hz";
+
+    document.querySelectorAll("#presets button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#presets button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentPreset = btn.dataset.preset;
+      };
+    });
+
+    function buildGraph(ctx, preset, dur, baseFreq) {
+      const now = 0;
+      const master = ctx.createGain();
+      master.connect(ctx.destination);
+
+      if (preset === "whoosh" || preset === "riser") {
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = preset === "riser" ? 4.0 : 2.0;
+        filter.frequency.setValueAtTime(preset === "riser" ? 150 : baseFreq * 0.4, now);
+        filter.frequency.exponentialRampToValueAtTime(preset === "riser" ? baseFreq * 4 : baseFreq * 2.5, now + dur * 0.7);
+        if (preset === "whoosh") filter.frequency.exponentialRampToValueAtTime(120, now + dur);
+
+        master.gain.setValueAtTime(0.001, now);
+        master.gain.exponentialRampToValueAtTime(0.85, now + dur * (preset === "riser" ? 0.9 : 0.35));
+        master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        noise.connect(filter);
+        filter.connect(master);
+        noise.start(now);
+      } else if (preset === "pop" || preset === "ui") {
+        const osc = ctx.createOscillator();
+        osc.type = preset === "pop" ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(preset === "pop" ? baseFreq * 2.2 : baseFreq * 0.5, now + dur);
+        master.gain.setValueAtTime(0.8, now);
+        master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(master);
+        osc.start(now);
+        osc.stop(now + dur);
+      } else if (preset === "impact") {
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(Math.max(90, baseFreq * 0.4), now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + dur);
+        master.gain.setValueAtTime(0.95, now);
+        master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(master);
+        osc.start(now);
+        osc.stop(now + dur);
+      } else if (preset === "chime") {
+        [1, 1.25, 1.5].forEach((mult, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(baseFreq * mult, now + idx * 0.06);
+          g.gain.setValueAtTime(0.001, now + idx * 0.06);
+          g.gain.exponentialRampToValueAtTime(0.35, now + idx * 0.06 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + dur);
+        });
+      }
+    }
+
+    document.getElementById("playBtn").onclick = () => {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      buildGraph(ctx, currentPreset, parseFloat(durEl.value), parseFloat(freqEl.value));
+    };
+
+    document.getElementById("dlBtn").onclick = async () => {
+      const dur = parseFloat(durEl.value);
+      const sr = 44100;
+      const off = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+      buildGraph(off, currentPreset, dur, parseFloat(freqEl.value));
+      const rendered = await off.startRendering();
+      const wav = audioBufferToWav(rendered);
+      const blob = new Blob([wav], { type: "audio/wav" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `sfx_${currentPreset}.wav`;
+      a.click();
+    };
+
+    function audioBufferToWav(buffer) {
+      const numCh = buffer.numberOfChannels;
+      const len = buffer.length * numCh * 2 + 44;
+      const ab = new ArrayBuffer(len);
+      const view = new DataView(ab);
+      const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF"); view.setUint32(4, len - 8, true); writeStr(8, "WAVE");
+      writeStr(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+      view.setUint16(22, numCh, true); view.setUint32(24, buffer.sampleRate, true);
+      view.setUint32(28, buffer.sampleRate * numCh * 2, true);
+      view.setUint16(32, numCh * 2, true); view.setUint16(34, 16, true);
+      writeStr(36, "data"); view.setUint32(40, len - 44, true);
+      const ch = buffer.getChannelData(0);
+      let offset = 44;
+      for (let i = 0; i < ch.length; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, ch[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      return ab;
+    }
+  </script>
+</body>
+</html>

@@ -1236,12 +1236,29 @@ def build_ig_reel(story: dict, date_str: str, out_mp4: str, cover_out: str = "")
 
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     audio_path = pick_reel_audio(story["category"])
+    sfx_dir = os.path.join(BASE_DIR, "assets", "sfx")
+    sfx_files = [os.path.join(sfx_dir, f) for f in os.listdir(sfx_dir) if f.lower().endswith(".wav")] if os.path.isdir(sfx_dir) else []
+    sfx_path = random.choice(sfx_files) if sfx_files else None
     cmd = [
         ffmpeg_exe, "-y",
         "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{W}x{H}", "-r", str(FPS), "-i", "pipe:0",
     ]
-    if has_tts and audio_path:
+    if has_tts and audio_path and sfx_path:
+        cmd += [
+            "-i", tts_mp3,
+            "-stream_loop", "-1", "-i", audio_path,
+            "-i", sfx_path,
+            "-filter_complex", (
+                "[1:a]highpass=f=80,acompressor=threshold=-18dB:ratio=3:attack=5:release=50,"
+                "dynaudnorm=f=150:g=15,volume=1.8[v];"
+                "[2:a]volume=0.05[m];"
+                "[3:a]volume=0.30[s];"
+                "[v][m][s]amix=inputs=3:duration=first:normalize=0[aout]"
+            ),
+            "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-shortest",
+        ]
+    elif has_tts and audio_path:
         cmd += [
             "-i", tts_mp3,
             "-stream_loop", "-1", "-i", audio_path,
