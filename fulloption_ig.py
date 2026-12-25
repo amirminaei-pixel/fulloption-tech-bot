@@ -467,6 +467,41 @@ def generate_nano_banana_hero(story: dict, timeout_sec: int = 45):
     return None
 
 
+def generate_omni_video_clip(story: dict, out_mp4: str, timeout_sec: int = 90) -> str | None:
+    """Generate a 9:16 AI video clip via Gemini Omni 1.2 Flash with a hard timeout and ffmpeg fallback."""
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_key:
+        return None
+    title_hint = story.get("title_en") or story.get("title", "")
+    prompt = (
+        f"Create an ultra-clean 8-second vertical 9:16 cinematic motion-graphic video for an AI & tech news Reel about: "
+        f"{title_hint}. Dark obsidian studio aesthetic with glowing cyan and warm gold accents, smooth camera motion, "
+        f"subtle ambient electronic sound, zero text, zero letters, zero watermarks."
+    )
+    import concurrent.futures
+    from google import genai
+
+    def _call():
+        client = genai.Client(api_key=gemini_key, http_options={"timeout": timeout_sec * 1000})
+        interaction = client.interactions.create(model="gemini-omni-1.2-flash", input=prompt)
+        out_vid = getattr(interaction, "output_video", None)
+        if out_vid and getattr(out_vid, "data", None):
+            with open(out_mp4, "wb") as f:
+                f.write(base64.b64decode(out_vid.data))
+            return out_mp4
+        return None
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            res = pool.submit(_call).result(timeout=timeout_sec)
+            if res and os.path.exists(out_mp4):
+                print("Generated Reel video with gemini-omni-1.2-flash")
+                return out_mp4
+    except Exception as exc:
+        print(f"Omni 1.2 Flash video skipped (fallback to ffmpeg Reel): {exc}")
+    return None
+
+
 def fetch_image(url: str):
     if not url:
         return None
@@ -1683,6 +1718,7 @@ def main():
     parser.add_argument("--with-global", action="store_true", help="Prioritize international English feeds")
     parser.add_argument("--with-reels", action="store_true", help="Reserved for Reel video generation")
     parser.add_argument("--with-ai-images", action="store_true", help="Generate custom hero artwork via Gemini Nano Banana 2.1 when GEMINI_API_KEY is set")
+    parser.add_argument("--with-omni-video", action="store_true", help="Generate 9:16 Reel video via Gemini Omni 1.2 Flash (falls back to ffmpeg)")
     parser.add_argument("--with-carousel", action="store_true", help="Reserved for Carousel generation")
     parser.add_argument("--reel-cover", action="store_true", help="Send branded Reel cover")
     parser.add_argument("--reel-only", action="store_true", help="Only send Reel cover without daily news")
@@ -1759,7 +1795,9 @@ def main():
         if args.with_reels and idx % 2 == 0:
             reel_out = os.path.join(BASE_DIR, f"fulloption_reel_{idx}.mp4")
             reel_cov = os.path.join(BASE_DIR, f"fulloption_reel_cov_{idx}.jpg")
-            build_ig_reel(story, date_str, reel_out, cover_out=reel_cov)
+            omni_ok = args.with_omni_video and generate_omni_video_clip(story, reel_out)
+            if not omni_ok:
+                build_ig_reel(story, date_str, reel_out, cover_out=reel_cov)
             print(f"Generated REEL [{story['category']}] {story['title']}")
             if not args.dry_run and args.token and args.chat_id:
                 audio_tip = trending_audio_hint(story["category"])
