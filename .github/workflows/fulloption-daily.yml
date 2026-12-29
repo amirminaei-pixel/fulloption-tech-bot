@@ -73,7 +73,7 @@ jobs:
           INPUT_CATEGORY: ${{ github.event.inputs.category }}
         run: |
           COUNT="${INPUT_COUNT:-2}"
-          ARGS=(--count "$COUNT" --with-reels --with-carousel --with-global)
+          ARGS=(--count "$COUNT" --with-global)
           if [ "$INPUT_SEND_REEL" = "true" ]; then
             ARGS+=(--reel-cover)
             if [ -n "$INPUT_REEL_TITLE" ]; then
@@ -90,10 +90,7 @@ jobs:
             ARGS+=(--category "$INPUT_CATEGORY")
           fi
           python fulloption_ig.py "${ARGS[@]}"
-          # Every day at 15:00 Tehran (11:30 UTC), also build & send a 4-slide Mobile/AI/Auto Carousel
-          if [ "${{ github.event.schedule }}" = "30 11 * * *" ]; then
-            python fulloption_ig.py --carousel
-          fi
+          # Legacy automatic Carousel disabled — all Reels/Carousels are now built with Remotion studio.
 
       - name: Commit seen stories state
         run: |
